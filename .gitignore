@@ -20,3 +20,4 @@ extracted_feats/
 sam_queries/
 slurms
 mmdetection/
+*/*.png
