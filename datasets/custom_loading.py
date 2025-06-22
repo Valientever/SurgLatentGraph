@@ -112,8 +112,9 @@ class LoadLG(LoadImageFromFile):
         # Load the image
         results = super().transform(results)
         
-        # TODO: APPLY CORRUPTION HERE
+        # Apply corruption if specified
         if self.corruption_type is not None and hasattr(self, 'corrupt_func'):
+            print(f"Applying {self.corruption_type} corruption to image {results.get('img_id', 'unknown')}")
             results['img'] = self.corrupt_func(results['img'], self.corruption_type)
         
         return results
