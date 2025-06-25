@@ -83,6 +83,8 @@ def add_gaussian_noise(image, mean=0, std=0.5):
     Returns:
         torch.Tensor: Noisy image tensor with same shape and type as input
     """
+    print(f"    🔊 DEBUG: add_gaussian_noise called with mean={mean}, std={std}, image_shape={image.shape}")
+    
     # Generate Gaussian noise with same shape
     noise_tensor = torch.randn_like(image, dtype=torch.float32) * std + mean
     noisy_image = image.float() + noise_tensor
@@ -288,6 +290,8 @@ def add_smoke_effect(image, intensity=0.7):
     Returns:
         torch.Tensor: Image with smoke effect applied
     """
+    print(f"    💨 DEBUG: add_smoke_effect called with intensity={intensity}, image_shape={image.shape}")
+    
     if not isinstance(image, torch.Tensor):
         raise TypeError("Input image must be a PyTorch tensor")
     if intensity is None:
@@ -356,6 +360,8 @@ def random_corrupt(image):
         tuple: (corrupted_image, corruption_name) where corruption_name indicates 
                which corruption was applied or 'none' if no corruption was applied
     """
+    print(f"    🎲 DEBUG: random_corrupt called with image_shape={image.shape}")
+    
     corruption_methods = [
         (add_gaussian_noise, "gaussian_noise"),
         (apply_motion_blur, "motion_blur"),
@@ -406,6 +412,41 @@ def corrupt_with_info(image, corruption_type):
         tuple: (corrupted_image, actual_corruption_type) where actual_corruption_type
                indicates the specific corruption applied (useful for random_corruptions)
     """
+    # Debug: Track corruption calls during training/testing
+    import inspect
+    import time
+    
+    # Get caller information to determine if we're in train/test mode
+    frame = inspect.currentframe()
+    caller_info = []
+    try:
+        for i in range(5):  # Check up to 5 frames up the call stack
+            frame = frame.f_back
+            if frame is None:
+                break
+            filename = frame.f_code.co_filename
+            function_name = frame.f_code.co_name
+            line_number = frame.f_lineno
+            caller_info.append(f"{filename}:{function_name}:{line_number}")
+    except:
+        pass
+    
+    # Determine phase (train/test/val)
+    phase = "unknown"
+    for info in caller_info:
+        if "train" in info.lower():
+            phase = "TRAIN"
+            break
+        elif "test" in info.lower() or "eval" in info.lower():
+            phase = "TEST"
+            break
+        elif "val" in info.lower():
+            phase = "VAL"
+            break
+    
+    timestamp = time.strftime("%H:%M:%S")
+    print(f"🔧 [{timestamp}] CORRUPTION CALLED - Phase: {phase} | Type: {corruption_type} | Shape: {image.shape}")
+    
     # Debug: Save images to check corruption effects
     corruption_tracker["debug_count"] += 1
     debug_dir = "corruption_debug"
@@ -417,25 +458,37 @@ def corrupt_with_info(image, corruption_type):
     
     actual_corruption_type = corruption_type
     
+    print(f"🎯 [{timestamp}] Applying corruption: {corruption_type}")
+    
     if corruption_type == 'gaussian_noise':
+        print(f"   ➤ Calling add_gaussian_noise()")
         corrupted_image = add_gaussian_noise(image)
     elif corruption_type == 'motion_blur':
+        print(f"   ➤ Calling apply_motion_blur()")
         corrupted_image = apply_motion_blur(image)
     elif corruption_type == 'defocus_blur':
+        print(f"   ➤ Calling apply_defocus_blur()")
         corrupted_image = apply_defocus_blur(image)
     elif corruption_type == 'uneven_illumination':
+        print(f"   ➤ Calling uneven_illumination()")
         corrupted_image = uneven_illumination(image)
     elif corruption_type == 'smoke_effect':
+        print(f"   ➤ Calling add_smoke_effect()")
         corrupted_image = add_smoke_effect(image, intensity=0.7)
     elif corruption_type == 'random_corruptions':
+        print(f"   ➤ Calling random_corrupt()")
         corrupted_image, actual_corruption_name = random_corrupt(image)
         # For display purposes, combine the base type with the actual corruption
         actual_corruption_type = f"random_corruptions ({actual_corruption_name})"
+        print(f"   ➤ Random corruption selected: {actual_corruption_name}")
     elif corruption_type == 'none':
+        print(f"   ➤ No corruption applied (none)")
         corrupted_image = image  # No corruption
     else:
-        print(f"Warning: Unknown corruption type '{corruption_type}', returning original image")
+        print(f"   ⚠️  WARNING: Unknown corruption type '{corruption_type}', returning original image")
         corrupted_image = image
+    
+    print(f"✅ [{timestamp}] Corruption '{actual_corruption_type}' completed successfully")
     
     # Save corrupted image for debugging
     if corruption_tracker["debug_count"] <= 10:

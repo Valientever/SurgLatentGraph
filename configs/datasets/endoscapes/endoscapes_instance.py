@@ -1,19 +1,8 @@
 import os
 import copy
 
-# Use the installed mmdetection path instead of environment variable
-try:
-    import mmdet
-    mmdet_path = os.path.dirname(mmdet.__file__)
-    _base_ = os.path.join(mmdet_path, '.mim/configs/_base_/datasets/coco_instance.py')
-except ImportError:
-    # Fallback to finding mmdetection in the workspace
-    _base_ = 'mmdetection/configs/_base_/datasets/coco_instance.py'
-
+_base_ = os.path.expandvars('$MMDETECTION/configs/_base_/datasets/coco_instance.py')
 custom_imports = dict(imports=['datasets.custom_loading'], allow_failed_imports=False)
-
-# Get corruption type from config (default to 'none')
-corruption = getattr(__import__('sys').modules.get('__main__', {}), 'corruption', 'none')
 
 # Modify dataset related settings
 
@@ -44,14 +33,6 @@ train_pipeline = [
             with_bbox=True,
             with_mask=True,
         ),
-        # Add corruption right after loading the image (for training)
-        dict(
-            type='ImageCorruption',
-            corruption_type=corruption if corruption != 'none' else 'none',
-            corruption_severity=0.5,
-            debug_save=True,
-            debug_save_dir='corruption_debug'
-        ),
         dict(
             type='Resize',
             scale=(399, 224),
@@ -78,19 +59,12 @@ train_pipeline = [
         dict(type='FilterAnnotations', min_gt_bbox_wh=(1e-2, 1e-2)),
         dict(type='PackDetInputs',
             meta_keys=('img_id', 'img_path', 'ori_shape', 'img_shape', 'scale_factor',
-                'flip', 'flip_direction', 'homography_matrix', 'ds', 'is_det_keyframe', 'video_id', 'corruption_applied')
+                'flip', 'flip_direction', 'homography_matrix', 'ds', 'is_det_keyframe', 'video_id')
         ),
 ]
 
 eval_pipeline = [
         dict(type='LoadImageFromFile'),
-        # Add corruption for evaluation/testing
-        dict(
-            type='ImageCorruption',
-            corruption_type=corruption if corruption != 'none' else 'none',
-            corruption_severity=0.5,
-            debug_save=False  # Disable debug saving for eval to save space
-        ),
         dict(
             type='Resize',
             scale=(399, 224),
@@ -102,7 +76,7 @@ eval_pipeline = [
         dict(
             type='PackDetInputs',
             meta_keys=('img_id', 'img_path', 'ori_shape', 'img_shape', 'scale_factor',
-                'ds', 'is_det_keyframe', 'video_id', 'corruption_applied'),
+                'ds', 'is_det_keyframe', 'video_id'),
         ),
 ]
 
