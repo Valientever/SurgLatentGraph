@@ -21,3 +21,4 @@ sam_queries/
 slurms
 mmdetection/
 */*.png
+configs/datasets/transforms/
