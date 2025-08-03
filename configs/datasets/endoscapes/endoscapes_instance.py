@@ -1,9 +1,56 @@
 import os
 import copy
+import sys 
+from ipdb import set_trace
+from corruptions import corrupt
+import numpy as np
+from mmdet.registry import TRANSFORMS
+
+# Add corruption support
+sys.path.append('/workspace')
 
 _base_ = os.path.expandvars('$MMDETECTION/configs/_base_/datasets/coco_instance.py')
 custom_imports = dict(imports=['datasets.custom_loading'], allow_failed_imports=False)
 
+# Get corruption parameter
+def get_corruption_arg():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--corruption', type=str, default='none')
+    args, _ = parser.parse_known_args()
+    return args.corruption
+
+corruption_type = get_corruption_arg()
+
+# Register custom corruption transform
+@TRANSFORMS.register_module()
+class CorruptionTransform:
+    def __init__(self, corruption_type='none', severity=1):
+        self.corruption_type = corruption_type
+        self.severity = severity
+    
+    def __call__(self, results):
+        set_trace()
+        if self.corruption_type == 'none':
+            return results
+            
+        img = results['img']
+        
+        # Convert to torch tensor
+        import torch
+        img_tensor = torch.from_numpy(img.transpose(2, 0, 1)).float() / 255.0
+        img_tensor = img_tensor.unsqueeze(0)
+        
+        # Apply corruption
+        corrupted_tensor = corrupt(img_tensor, self.corruption_type)
+        
+        # Convert back to numpy
+        corrupted_np = corrupted_tensor.squeeze(0).permute(1, 2, 0).cpu().numpy()
+        corrupted_np = (corrupted_np * 255.0).astype(np.uint8)
+        
+        results['img'] = corrupted_np
+        return results
+    
 # Modify dataset related settings
 
 data_root='data/mmdet_datasets/endoscapes'
@@ -28,7 +75,8 @@ rand_aug_surg = [
 ]
 
 train_pipeline = [
-        dict(type='LoadImageFromFile'),
+        dict(type='LoadImageFromFile'), #loads raw image, store as img in the dict
+        dict(type='CorruptionTransform', corruption_type=corruption_type, severity=1),  # 🚀 CORRUPTION ADDED
         dict(type='LoadAnnotationsWithDS',
             with_bbox=True,
             with_mask=True,
