@@ -30,7 +30,7 @@ class CorruptionTransform:
         self.severity = severity
     
     def __call__(self, results):
-        set_trace()
+        # set_trace()  # Commented out to prevent YAPF formatting errors
         if self.corruption_type == 'none':
             return results
             
