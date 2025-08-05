@@ -221,78 +221,78 @@ run_training() {
 }
 
 # Function to run testing
-# run_testing() {
-#     local model_type=$1
-#     local config_path="configs/models/faster_rcnn/lg_${model_type}_rcnn.py"
-#     local model_dir="${MAIN_RESULTS_DIR}/lg_${model_type}_rcnn"
-#     local test_model_dir="${TEST_RESULTS_DIR}/lg_${model_type}_rcnn"
-#     local ckpt_dir="${model_dir}/checkpoints"
-#     local metrics_dir="${test_model_dir}/metrics_summary"
+run_testing() {
+    local model_type=$1
+    local config_path="configs/models/faster_rcnn/lg_${model_type}_rcnn.py"
+    local model_dir="${MAIN_RESULTS_DIR}/lg_${model_type}_rcnn"
+    local test_model_dir="${TEST_RESULTS_DIR}/lg_${model_type}_rcnn"
+    local ckpt_dir="${model_dir}/checkpoints"
+    local metrics_dir="${test_model_dir}/metrics_summary"
     
-#     echo "===================== TESTING: lg_${model_type}_rcnn ====================="
-#     echo "Testing with corruption: $TEST_CORRUPTION"
+    echo "===================== TESTING: lg_${model_type}_rcnn ====================="
+    echo "Testing with corruption: $TEST_CORRUPTION"
     
-#     # Find the best checkpoint
-#     local best_ckpt=$(find "${ckpt_dir}" -name "best_*.pth" | head -1)
+    # Find the best checkpoint
+    local best_ckpt=$(find "${ckpt_dir}" -name "best_*.pth" | head -1)
     
-#     if [ -z "$best_ckpt" ]; then
-#         # If no best checkpoint, use the latest epoch
-#         best_ckpt=$(find "${ckpt_dir}" -name "epoch_*.pth" | sort -r | head -1)
-#     fi
+    if [ -z "$best_ckpt" ]; then
+        # If no best checkpoint, use the latest epoch
+        best_ckpt=$(find "${ckpt_dir}" -name "epoch_*.pth" | sort -r | head -1)
+    fi
     
-#     # If still no checkpoint and we're only testing, try the weights directory
-#     if [ -z "$best_ckpt" ] && [ "$MODE" == "test" ]; then
-#         if [ -f "weights/endoscapes/lg_${model_type}_rcnn.pth" ]; then
-#             best_ckpt="weights/endoscapes/lg_${model_type}_rcnn.pth"
-#         fi
-#     fi
+    # If still no checkpoint and we're only testing, try the weights directory
+    if [ -z "$best_ckpt" ] && [ "$MODE" == "test" ]; then
+        if [ -f "weights/endoscapes/lg_${model_type}_rcnn.pth" ]; then
+            best_ckpt="weights/endoscapes/lg_${model_type}_rcnn.pth"
+        fi
+    fi
     
-#     # Run testing with the best checkpoint
-#     if [ -n "$best_ckpt" ]; then
-#         echo "Found checkpoint: $best_ckpt"
-#         echo "Running test with checkpoint..."
+    # Run testing with the best checkpoint
+    if [ -n "$best_ckpt" ]; then
+        echo "Found checkpoint: $best_ckpt"
+        echo "Running test with checkpoint..."
         
-#         # Create test output directories
-#         mkdir -p "${metrics_dir}"
+        # Create test output directories
+        mkdir -p "${metrics_dir}"
         
-#         # Create a file to directly capture the test output
-#         TEST_OUTPUT_FILE="${metrics_dir}/test_terminal_output.txt"
+        # Create a file to directly capture the test output
+        TEST_OUTPUT_FILE="${metrics_dir}/test_terminal_output.txt"
         
-#         # Add corruption argument for testing and save the raw output
-#         mim test mmdet ${config_path} \
-#             --checkpoint "$best_ckpt" \
-#             --cfg-options test_evaluator.outfile_prefix="${test_model_dir}" \
-#             corruption="${TEST_CORRUPTION}" \
-#             &> "${TEST_OUTPUT_FILE}" 
+        # Add corruption argument for testing and save the raw output
+        mim test mmdet ${config_path} \
+            --checkpoint "$best_ckpt" \
+            --cfg-options test_evaluator.outfile_prefix="${test_model_dir}" \
+            corruption="${TEST_CORRUPTION}" \
+            &> "${TEST_OUTPUT_FILE}" 
             
-#         # Also display the output in the terminal
-#         cat "${TEST_OUTPUT_FILE}"
+        # Also display the output in the terminal
+        cat "${TEST_OUTPUT_FILE}"
         
-#         # Save a copy of raw output for debugging
-#         cp "${TEST_OUTPUT_FILE}" "${metrics_dir}/raw_test_output.txt"
+        # Save a copy of raw output for debugging
+        cp "${TEST_OUTPUT_FILE}" "${metrics_dir}/raw_test_output.txt"
         
-#         # Copy the best checkpoint to the weights directory with corruption info
-#         echo "Copying checkpoint to weights/endoscapes/"
+        # Copy the best checkpoint to the weights directory with corruption info
+        echo "Copying checkpoint to weights/endoscapes/"
         
-#         # Create a unique name for this model based on corruption settings
-#         if [[ "$TRAIN_CORRUPTION" == "none" ]]; then
-#             WEIGHT_SUFFIX="clean"
-#         else
-#             WEIGHT_SUFFIX="${TRAIN_CORRUPTION}"
-#         fi
+        # Create a unique name for this model based on corruption settings
+        if [[ "$TRAIN_CORRUPTION" == "none" ]]; then
+            WEIGHT_SUFFIX="clean"
+        else
+            WEIGHT_SUFFIX="${TRAIN_CORRUPTION}"
+        fi
         
-#         cp "$best_ckpt" "weights/endoscapes/lg_${model_type}_rcnn_train-${WEIGHT_SUFFIX}.pth"
+        cp "$best_ckpt" "weights/endoscapes/lg_${model_type}_rcnn_train-${WEIGHT_SUFFIX}.pth"
         
-#         # Create metrics summary after testing
-#         extract_metrics "${test_model_dir}" "${TEST_OUTPUT_FILE}" "${TEST_CORRUPTION}"
-#     else
-#         echo "No checkpoint found for testing lg_${model_type}_rcnn"
-#         if [ "$MODE" == "both" ]; then
-#             echo "This is unexpected as we just trained the model. Please check the logs."
-#         fi
-#         return 1
-#     fi
-# }
+        # Create metrics summary after testing
+        extract_metrics "${test_model_dir}" "${TEST_OUTPUT_FILE}" "${TEST_CORRUPTION}"
+    else
+        echo "No checkpoint found for testing lg_${model_type}_rcnn"
+        if [ "$MODE" == "both" ]; then
+            echo "This is unexpected as we just trained the model. Please check the logs."
+        fi
+        return 1
+    fi
+}
 
 # Function to extract and organize test metrics
 extract_metrics() {
