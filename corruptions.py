@@ -38,7 +38,7 @@ print(f"Using test corruption type: {test_corruption}")
 # Define the device (GPU if available, otherwise CPU)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-def add_gaussian_noise(image, mean=5, std=0.5):
+def add_gaussian_noise(image, mean=0, std=0.5):
     # Stop immediately if image is empty
     if any(dim == 0 for dim in image.shape):
         raise ValueError(f"add_gaussian_noise: Received empty image with shape {image.shape} and dtype {image.dtype}. Stopping.")
@@ -57,10 +57,11 @@ def add_gaussian_noise(image, mean=5, std=0.5):
             img_np = img_np.transpose(1,2,0)
 
     # Increase std to make noise visible
-    visible_std = 50.0 if image.dtype == torch.uint8 else 0.2
+    visible_std = 200.0 if image.dtype == torch.uint8 else 0.2
     # to change the intensity of noise change the std
     noise = torch.randn_like(image, dtype=torch.float32) * visible_std + 0
     noisy_image = image.float() + noise
+    # print(f"add_gaussian_noise: mean={mean}, std={visible_std}, noise={noise}, noisy_image={noisy_image}")
 
     if image.dtype == torch.uint8:
         noisy_image = torch.clamp(noisy_image, 0, 255).to(torch.uint8)
@@ -70,7 +71,7 @@ def add_gaussian_noise(image, mean=5, std=0.5):
         if noisy_np.ndim == 3 and noisy_np.shape[0] in [1,3]:
             noisy_np = noisy_np.transpose(1,2,0)
         import uuid
-        os.makedirs('debug_images/gn_1', exist_ok=True)
+        os.makedirs('debug_images/r_r_1', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10,5))
         plt.subplot(1,2,1)
@@ -82,7 +83,7 @@ def add_gaussian_noise(image, mean=5, std=0.5):
         plt.imshow(noisy_np.astype('uint8') if noisy_np.dtype != 'uint8' else noisy_np)
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/gn_1/input_and_noisy_test_m{mean}_std{visible_std}_{unique_id}.png')
+        plt.savefig(f'debug_images/r_r_1/input_and_noisy_test_m{mean}_std{visible_std}_{unique_id}.png')
         plt.close()
         _gaussian_noise_save_counter += 1
 
@@ -101,7 +102,7 @@ def add_gaussian_noise(image, mean=5, std=0.5):
         plt.title('Noisy Image')
         plt.imshow(noisy_np.astype('uint8') if noisy_np.dtype != 'uint8' else noisy_np)
         plt.axis('off')
-        plt.savefig(f'debug_images/noisy_m{mean}_std{visible_std}_{unique_id}.png')
+        plt.savefig(f'debug_images/rorsy_m{mean}_std{visible_std}_{unique_id}.png')
         plt.close()
         _gaussian_noise_save_counter += 1
 
@@ -128,7 +129,7 @@ def apply_motion_blur(
     kernel_size: int = 41,
     angle_deg: float = 0.0,
     debug: bool = True,
-    debug_dir: str = "debug_images/m_b_3",
+    debug_dir: str = "debug_images/r_r_1",
 ):
     """
     Motion blur for PyTorch tensors.
@@ -375,7 +376,7 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
         else:
             blur_np = to_disp_np(blurred_tensor)
 
-        os.makedirs('debug_images/d_b_1', exist_ok=True)
+        os.makedirs('debug_images/r_r_1', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10, 5))
         plt.subplot(1, 2, 1)
@@ -387,7 +388,7 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
         plt.imshow(blur_np)
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/d_b_1/input_and_defocus_blur11_ks{kernel_size}_{unique_id}.png')
+        plt.savefig(f'debug_images/r_r_1/input_and_defocus_blur11_ks{kernel_size}_{unique_id}.png')
         plt.close()
         _defocus_blur_save_counter += 1
     # --------------------------------------------------------
@@ -467,7 +468,7 @@ def uneven_illumination(image, strength=15):
             out_np = to_disp_np(result_tensor[0])
         else:
             out_np = to_disp_np(result_tensor)
-        os.makedirs('debug_images/u_i_3', exist_ok=True)
+        os.makedirs('debug_images/r_r_1', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10, 5))
         plt.subplot(1, 2, 1)
@@ -479,7 +480,7 @@ def uneven_illumination(image, strength=15):
         plt.imshow(out_np)  # No channel swap, display as imported
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/u_i_3/input_and_u_i_s{strength}_{unique_id}.png')
+        plt.savefig(f'debug_images/r_r_1/input_and_u_i_s{strength}_{unique_id}.png')
         plt.close()
         _uneven_illumination_save_counter += 1
     # --------------------------------------------------------
@@ -603,7 +604,7 @@ def add_smoke_effect(image, intensity=0.7):
             inp_np = inp_np.transpose(1,2,0)
         if out_np.ndim == 3 and out_np.shape[0] in [1,3]:
             out_np = out_np.transpose(1,2,0)
-        os.makedirs('debug_images/s_e_1', exist_ok=True)
+        os.makedirs('debug_images/r_r_1', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10,5))
         plt.subplot(1,2,1)
@@ -615,7 +616,7 @@ def add_smoke_effect(image, intensity=0.7):
         plt.imshow(out_np.astype('uint8') if out_np.dtype != 'uint8' else out_np)
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/s_e_1/input_and_se_{diffuse_scale}_{diffuse_sigma}_{unique_id}.png')
+        plt.savefig(f'debug_images/r_r_1/input_and_se_{diffuse_scale}_{diffuse_sigma}_{unique_id}.png')
         plt.close()
         _smoke_effect_save_counter += 1
     # --------------------------------------------------------
