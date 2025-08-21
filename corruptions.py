@@ -468,21 +468,28 @@ def uneven_illumination(image, strength=15):
             out_np = to_disp_np(result_tensor[0])
         else:
             out_np = to_disp_np(result_tensor)
-        os.makedirs('debug_images/r_r_1', exist_ok=True)
-        unique_id = str(uuid.uuid4())
-        plt.figure(figsize=(10, 5))
-        plt.subplot(1, 2, 1)
-        plt.title('Input Image')
-        plt.imshow(inp_np)  # No channel swap, display as imported
-        plt.axis('off')
-        plt.subplot(1, 2, 2)
-        plt.title('Uneven Illuminated Image')
-        plt.imshow(out_np)  # No channel swap, display as imported
-        plt.axis('off')
-        plt.tight_layout()
-        plt.savefig(f'debug_images/r_r_1/input_and_u_i_s{strength}_{unique_id}.png')
-        plt.close()
-        _uneven_illumination_save_counter += 1
+
+            diff = np.abs(out_np.astype(np.int16) - inp_np.astype(np.int16)).astype(np.uint8)
+            os.makedirs('debug_images/u_i_4', exist_ok=True)
+            unique_id = str(uuid.uuid4())
+            plt.figure(figsize=(15, 5))
+            plt.subplot(1, 3, 1)
+            plt.title('Input Image')
+            plt.imshow(inp_np)
+            plt.axis('off')
+            plt.subplot(1, 3, 2)
+            plt.title('Uneven Illuminated Image')
+            plt.imshow(out_np)
+            plt.axis('off')
+            plt.subplot(1, 3, 3)
+            plt.title('Absolute Difference')
+            # Show diff as color image (no grayscale)
+            plt.imshow(diff)
+            plt.axis('off')
+            plt.tight_layout()
+            plt.savefig(f'debug_images/u_i_4/input_output_diff_u_i_s{strength}_{unique_id}.png')
+            plt.close()
+            _uneven_illumination_save_counter += 1
     # --------------------------------------------------------
     return result_tensor
 
