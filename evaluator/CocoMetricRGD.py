@@ -305,7 +305,7 @@ class CocoMetricRGD(CocoMetric):
                         try:
                             # Use environment variable or relative path that works both in Docker and host environments
                             results_dir = os.environ.get('RESULTS_DIR', os.path.join(os.getcwd(), "results"))
-                            csv_outfile = os.path.join(results_dir, "per_video_metrics.csv")
+                            csv_outfile = os.path.join(results_dir, "per_video_metrics_clean.csv")
                             
                             print(f"DEBUG: CSV will be saved to: {csv_outfile}")
                             print(f"DEBUG: Current working directory: {os.getcwd()}")
@@ -346,7 +346,14 @@ class CocoMetricRGD(CocoMetric):
                                 if isinstance(ap_scores, torch.Tensor):
                                     ap_scores = ap_scores.detach().cpu().numpy()
                                 
-                               ##########
+                                # Debug: Log videos with -0.0 or low scores
+                                # if any(abs(score) < 0.001 for score in ap_scores):
+                                #     print(f"DEBUG Video {video_id}: Low AP scores detected")
+                                #     print(f"  Predictions shape: {p.shape}, GT shape: {gt.shape}")
+                                #     print(f"  GT class distribution: {gt.sum(0).tolist()}")
+                                #     print(f"  Pred class means: {p.mean(0).tolist()}")
+                                #     print(f"  AP scores: {ap_scores.tolist()}")
+                                
                                 # Add AP scores for each class
                                 for class_idx, score in enumerate(ap_scores):
                                     rows.append({
@@ -355,6 +362,18 @@ class CocoMetricRGD(CocoMetric):
                                         'test_condition': test_corruption,
                                         'metric': f'ds_ap_C{class_idx+1}',
                                         'score': float(score)
+                                    })
+                                
+                                # Add mean AP score for this video (excluding -0.0 values)
+                                valid_scores = [score for score in ap_scores if abs(score) > 1e-6]
+                                if valid_scores:
+                                    mean_ap = sum(valid_scores) / len(valid_scores)
+                                    rows.append({
+                                        'video_id': video_id,
+                                        'train_condition': train_corruption,
+                                        'test_condition': test_corruption,
+                                        'metric': 'ds_ap_mean',
+                                        'score': float(mean_ap)
                                     })
                             
                             # Write to CSV only if we have data
