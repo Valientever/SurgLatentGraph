@@ -21,6 +21,11 @@ from matplotlib import font_manager
 from matplotlib import rc
 from typing import List
 
+train_corruption = os.environ.get('TRAIN_CORRUPTION', 'none')
+print(f"Using train corruption type: {train_corruption}")
+
+test_corruption = os.environ.get('TEST_CORRUPTION', 'none')
+print(f"Using test corruption type: {test_corruption}")
 @METRICS.register_module()
 class CocoMetricRGD(CocoMetric):
     def __init__(self, data_root: str, data_prefix: str, use_pred_boxes_recon: bool,
@@ -312,10 +317,10 @@ class CocoMetricRGD(CocoMetric):
 
                             # Prepare rows: video_id,train_condition,eval_condition,metric,score
                             rows = []
-                            train_condition = getattr(self, 'train_condition', 'unknown')
-                            eval_condition = getattr(self, 'eval_condition', 'unknown')
-                            print(f"DEBUG: train_condition = {train_condition}, eval_condition = {eval_condition}")
-                            
+                            train_corruption = os.environ.get('TRAIN_CORRUPTION', 'none')
+                            test_corruption = os.environ.get('TEST_CORRUPTION', 'none')
+                            print(f"DEBUG: train_corruption = {train_corruption}, test_corruption = {test_corruption}")
+
                             # Get unique video IDs safely
                             unique_vid_ids, inverse_indices = torch.unique_consecutive(vid_ids, return_inverse=True)
                             
@@ -341,12 +346,13 @@ class CocoMetricRGD(CocoMetric):
                                 if isinstance(ap_scores, torch.Tensor):
                                     ap_scores = ap_scores.detach().cpu().numpy()
                                 
+                               ##########
                                 # Add AP scores for each class
                                 for class_idx, score in enumerate(ap_scores):
                                     rows.append({
                                         'video_id': video_id,
-                                        'train_condition': train_condition,
-                                        'eval_condition': eval_condition,
+                                        'train_condition': train_corruption,
+                                        'test_condition': test_corruption,
                                         'metric': f'ds_ap_C{class_idx+1}',
                                         'score': float(score)
                                     })
@@ -355,7 +361,7 @@ class CocoMetricRGD(CocoMetric):
                             if rows:
                                 print(f"Line 331 is being called in CocoMetricRGD.py file")
                                 with open(csv_outfile, 'w', newline='') as csvfile:
-                                    fieldnames = ['video_id', 'train_condition', 'eval_condition', 'metric', 'score']
+                                    fieldnames = ['video_id', 'train_condition', 'test_condition', 'metric', 'score']
                                     writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
                                     writer.writeheader()
                                     for row in rows:
