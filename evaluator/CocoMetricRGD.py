@@ -307,7 +307,7 @@ class CocoMetricRGD(CocoMetric):
                         print(f"DEBUG: len(ds_preds_per_vid) = {len(ds_preds_per_vid)}")
                         try:
                                 # Always use the top-level 'results' folder for metrics CSV
-                                results_dir = "results"
+                                results_dir = "metrics"
                                 if not os.path.exists(results_dir):
                                     os.makedirs(results_dir, exist_ok=True)
                                     print(f"DEBUG: Created results directory: {results_dir}")
@@ -369,6 +369,8 @@ class CocoMetricRGD(CocoMetric):
                                             })
                                     # Write to CSV only if we have data
                                     if rows:
+                                        # Sort rows by video_id for alignment
+                                        rows.sort(key=lambda x: x['video_id'])
                                         print(f"Line 331 is being called in CocoMetricRGD.py file")
                                         with open(csv_outfile, 'w', newline='') as csvfile:
                                             fieldnames = ['video_id', 'train_condition', 'test_condition', 'metric', 'score']
