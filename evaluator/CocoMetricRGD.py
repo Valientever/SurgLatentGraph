@@ -26,6 +26,9 @@ print(f"Using train corruption type: {train_corruption}")
 
 test_corruption = os.environ.get('TEST_CORRUPTION', 'none')
 print(f"Using test corruption type: {test_corruption}")
+
+metrics_csv = os.environ.get('METRICS_CSV', 'none')
+print(f"Using metrics CSV file: {metrics_csv}")
 @METRICS.register_module()
 class CocoMetricRGD(CocoMetric):
     def __init__(self, data_root: str, data_prefix: str, use_pred_boxes_recon: bool,
@@ -303,92 +306,79 @@ class CocoMetricRGD(CocoMetric):
                         print(f"DEBUG: 'per_video' in self.agg = {'per_video' in self.agg}")
                         print(f"DEBUG: len(ds_preds_per_vid) = {len(ds_preds_per_vid)}")
                         try:
-                            # Use environment variable or relative path that works both in Docker and host environments
-                            results_dir = os.environ.get('RESULTS_DIR', os.path.join(os.getcwd(), "results"))
-                            csv_outfile = os.path.join(results_dir, "per_video_metrics_clean.csv")
-                            
-                            print(f"DEBUG: CSV will be saved to: {csv_outfile}")
-                            print(f"DEBUG: Current working directory: {os.getcwd()}")
-                            print(f"DEBUG: Results directory: {results_dir}")
-                            #check if csv_outfile exist
-                            if not os.path.exists(csv_outfile):
-                                os.makedirs(os.path.dirname(csv_outfile), exist_ok=True)
-                                print(f"DEBUG: Created directory for CSV file")
-
-                            # Prepare rows: video_id,train_condition,eval_condition,metric,score
-                            rows = []
-                            train_corruption = os.environ.get('TRAIN_CORRUPTION', 'none')
-                            test_corruption = os.environ.get('TEST_CORRUPTION', 'none')
-                            print(f"DEBUG: train_corruption = {train_corruption}, test_corruption = {test_corruption}")
-
-                            # Get unique video IDs safely
-                            unique_vid_ids, inverse_indices = torch.unique_consecutive(vid_ids, return_inverse=True)
-                            
-                            # For each video, save AP metrics per class
-                            for vid_idx, (p, gt) in enumerate(zip(ds_preds_per_vid, ds_gt_per_vid)):
-                                # Get video ID safely
-                                if vid_idx < len(unique_vid_ids):
-                                    video_id = int(unique_vid_ids[vid_idx].item())
+                                # Always use the top-level 'results' folder for metrics CSV
+                                results_dir = "results"
+                                if not os.path.exists(results_dir):
+                                    os.makedirs(results_dir, exist_ok=True)
+                                    print(f"DEBUG: Created results directory: {results_dir}")
+                                metrics_csv = os.environ.get('METRICS_CSV', 'none')
+                                # Only proceed with CSV generation if metrics_csv is not 'none' and not empty
+                                if metrics_csv == 'none' or not metrics_csv:
+                                    print(f"DEBUG: Skipping CSV generation - METRICS_CSV is '{metrics_csv}'")
+                                    print(f"DEBUG: To enable CSV generation, set METRICS_CSV environment variable to a filename (e.g., 'per_video_metrics.csv')")
                                 else:
-                                    # Fallback: use the first frame's video_id for this video
-                                    start_idx = sum(vid_lengths[:vid_idx].tolist()) if vid_idx > 0 else 0
-                                    if start_idx < len(vid_ids):
-                                        video_id = int(vid_ids[start_idx].item())
+                                    csv_outfile = os.path.join(results_dir, metrics_csv)
+                                    print(f"DEBUG: CSV will be saved to: {csv_outfile}")
+                                    print(f"DEBUG: Current working directory: {os.getcwd()}")
+                                    print(f"DEBUG: Results directory: {results_dir}")
+                                    # Prepare rows: video_id,train_condition,eval_condition,metric,score
+                                    rows = []
+                                    train_corruption = os.environ.get('TRAIN_CORRUPTION', 'none')
+                                    test_corruption = os.environ.get('TEST_CORRUPTION', 'none')
+                                    print(f"DEBUG: train_corruption = {train_corruption}, test_corruption = {test_corruption}")
+                                    # Get unique video IDs safely
+                                    unique_vid_ids, inverse_indices = torch.unique_consecutive(vid_ids, return_inverse=True)
+                                    # For each video, save AP metrics per class
+                                    for vid_idx, (p, gt) in enumerate(zip(ds_preds_per_vid, ds_gt_per_vid)):
+                                        # Get video ID safely
+                                        if vid_idx < len(unique_vid_ids):
+                                            video_id = int(unique_vid_ids[vid_idx].item())
+                                        else:
+                                            # Fallback: use the first frame's video_id for this video
+                                            start_idx = sum(vid_lengths[:vid_idx].tolist()) if vid_idx > 0 else 0
+                                            if start_idx < len(vid_ids):
+                                                video_id = int(vid_ids[start_idx].item())
+                                            else:
+                                                video_id = vid_idx
+                                        # Skip empty videos
+                                        if p.shape[0] == 0:
+                                            continue
+                                        # Compute AP for this video
+                                        ap_scores = torch_ap(p, gt)
+                                        if isinstance(ap_scores, torch.Tensor):
+                                            ap_scores = ap_scores.detach().cpu().numpy()
+                                        # Add AP scores for each class
+                                        for class_idx, score in enumerate(ap_scores):
+                                            rows.append({
+                                                'video_id': video_id,
+                                                'train_condition': train_corruption,
+                                                'test_condition': test_corruption,
+                                                'metric': f'ds_ap_C{class_idx+1}',
+                                                'score': float(score)
+                                            })
+                                        # Add mean AP score for this video (excluding -0.0 values)
+                                        valid_scores = [score for score in ap_scores if abs(score) > 1e-6]
+                                        if valid_scores:
+                                            mean_ap = sum(valid_scores) / len(valid_scores)
+                                            rows.append({
+                                                'video_id': video_id,
+                                                'train_condition': train_corruption,
+                                                'test_condition': test_corruption,
+                                                'metric': 'ds_ap_mean',
+                                                'score': float(mean_ap)
+                                            })
+                                    # Write to CSV only if we have data
+                                    if rows:
+                                        print(f"Line 331 is being called in CocoMetricRGD.py file")
+                                        with open(csv_outfile, 'w', newline='') as csvfile:
+                                            fieldnames = ['video_id', 'train_condition', 'test_condition', 'metric', 'score']
+                                            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+                                            writer.writeheader()
+                                            for row in rows:
+                                                writer.writerow(row)
+                                        print(f"Per-video metrics saved to: {csv_outfile}")
                                     else:
-                                        video_id = vid_idx
-                                
-                                # Skip empty videos
-                                if p.shape[0] == 0:
-                                    continue
-                                
-                                # Compute AP for this video
-                                ap_scores = torch_ap(p, gt)
-                                if isinstance(ap_scores, torch.Tensor):
-                                    ap_scores = ap_scores.detach().cpu().numpy()
-                                
-                                # Debug: Log videos with -0.0 or low scores
-                                # if any(abs(score) < 0.001 for score in ap_scores):
-                                #     print(f"DEBUG Video {video_id}: Low AP scores detected")
-                                #     print(f"  Predictions shape: {p.shape}, GT shape: {gt.shape}")
-                                #     print(f"  GT class distribution: {gt.sum(0).tolist()}")
-                                #     print(f"  Pred class means: {p.mean(0).tolist()}")
-                                #     print(f"  AP scores: {ap_scores.tolist()}")
-                                
-                                # Add AP scores for each class
-                                for class_idx, score in enumerate(ap_scores):
-                                    rows.append({
-                                        'video_id': video_id,
-                                        'train_condition': train_corruption,
-                                        'test_condition': test_corruption,
-                                        'metric': f'ds_ap_C{class_idx+1}',
-                                        'score': float(score)
-                                    })
-                                
-                                # Add mean AP score for this video (excluding -0.0 values)
-                                valid_scores = [score for score in ap_scores if abs(score) > 1e-6]
-                                if valid_scores:
-                                    mean_ap = sum(valid_scores) / len(valid_scores)
-                                    rows.append({
-                                        'video_id': video_id,
-                                        'train_condition': train_corruption,
-                                        'test_condition': test_corruption,
-                                        'metric': 'ds_ap_mean',
-                                        'score': float(mean_ap)
-                                    })
-                            
-                            # Write to CSV only if we have data
-                            if rows:
-                                print(f"Line 331 is being called in CocoMetricRGD.py file")
-                                with open(csv_outfile, 'w', newline='') as csvfile:
-                                    fieldnames = ['video_id', 'train_condition', 'test_condition', 'metric', 'score']
-                                    writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-                                    writer.writeheader()
-                                    for row in rows:
-                                        writer.writerow(row)
-                                print(f"Per-video metrics saved to: {csv_outfile}")
-                            else:
-                                print("No per-video metrics to save")
-                                
+                                        print("No per-video metrics to save")
                         except Exception as e:
                             print(f"Error saving per-video metrics CSV: {e}")
                             import traceback
