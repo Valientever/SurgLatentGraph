@@ -356,17 +356,15 @@ class CocoMetricRGD(CocoMetric):
                                                 'metric': f'ds_ap_C{class_idx+1}',
                                                 'score': float(score)
                                             })
-                                        # Add mean AP score for this video (excluding -0.0 values)
-                                        valid_scores = [score for score in ap_scores if abs(score) > 1e-6]
-                                        if valid_scores:
-                                            mean_ap = sum(valid_scores) / len(valid_scores)
-                                            rows.append({
-                                                'video_id': video_id,
-                                                'train_condition': train_corruption,
-                                                'test_condition': test_corruption,
-                                                'metric': 'ds_ap_mean',
-                                                'score': float(mean_ap)
-                                            })
+                                        # Always add mean AP score for this video (including zeros)
+                                        mean_ap = float(np.mean(ap_scores))
+                                        rows.append({
+                                            'video_id': video_id,
+                                            'train_condition': train_corruption,
+                                            'test_condition': test_corruption,
+                                            'metric': 'ds_ap_mean',
+                                            'score': mean_ap
+                                        })
                                     # Write to CSV only if we have data
                                     if rows:
                                         # Sort rows by video_id for alignment
