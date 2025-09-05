@@ -34,9 +34,9 @@ class CocoMetricRGD(CocoMetric):
     def __init__(self, data_root: str, data_prefix: str, use_pred_boxes_recon: bool,
             num_classes: int, additional_metrics: List = [], clip_eval: bool = False,
             pred_per_frame: bool = False, save_lg: bool = False, num_thresholds: int = 10,
-            task_type: str = 'multilabel', agg: str = 'per_video', ds_per_class: bool = True,
+            task_type: str = 'multilabel', agg: str = 'frame', ds_per_class: bool = True,
             save_reconstructions: bool = False, **kwargs):
-        #agg: str = 'frame'
+        #agg: str = 'per_video'
         super().__init__(**kwargs)
         self.ssim_roi = SSIM_RoI(data_range=1, size_average=True, channel=3)
         self.data_root = data_root

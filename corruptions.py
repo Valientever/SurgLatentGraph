@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 import torch
 import os
+import sys
 import matplotlib
 import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter
@@ -51,61 +52,59 @@ def add_gaussian_noise(image, mean=0, std=0.5):
     matplotlib.rcParams['font.family'] = 'DejaVu Sans'
     import uuid
     global _gaussian_noise_save_counter
-    if _gaussian_noise_save_counter < 1:
-        img_np = image.detach().cpu().numpy()
-        if img_np.ndim == 3 and img_np.shape[0] in [1,3]:
-            img_np = img_np.transpose(1,2,0)
-
-    # Increase std to make noise visible
-    visible_std = 200.0 if image.dtype == torch.uint8 else 0.2
-    # to change the intensity of noise change the std
-    noise = torch.randn_like(image, dtype=torch.float32) * visible_std + 0
+    
+    # Store original image for debug visualization
+    original_image = image.clone()
+    
+    # Apply gaussian noise - use the provided std parameter
+    # Scale std based on image dtype for consistent effect
+    if image.dtype == torch.uint8:
+        # For uint8 images, scale std to [0-255] range
+        effective_std = std * 255.0
+    else:
+        # For float images, use std directly (assuming [0-1] range)
+        effective_std = std
+    
+    noise = torch.randn_like(image, dtype=torch.float32) * effective_std + mean
     noisy_image = image.float() + noise
-    # print(f"add_gaussian_noise: mean={mean}, std={visible_std}, noise={noise}, noisy_image={noisy_image}")
 
     if image.dtype == torch.uint8:
         noisy_image = torch.clamp(noisy_image, 0, 255).to(torch.uint8)
+    else:
+        noisy_image = torch.clamp(noisy_image, 0, 1).to(image.dtype)
 
+    # Debug visualization (save only once)
     if _gaussian_noise_save_counter < 1:
-        noisy_np = noisy_image.detach().cpu().numpy()
-        if noisy_np.ndim == 3 and noisy_np.shape[0] in [1,3]:
-            noisy_np = noisy_np.transpose(1,2,0)
-        import uuid
-        os.makedirs('debug_images/r_r_1', exist_ok=True)
+        def to_display_format(img):
+            img_np = img.detach().cpu().numpy()
+            if img_np.ndim == 3 and img_np.shape[0] in [1,3]:
+                img_np = img_np.transpose(1,2,0)
+            if img_np.dtype != np.uint8:
+                if img_np.max() <= 1.0:
+                    img_np = (img_np * 255).astype(np.uint8)
+                else:
+                    img_np = np.clip(img_np, 0, 255).astype(np.uint8)
+            return img_np
+        
+        orig_np = to_display_format(original_image)
+        noisy_np = to_display_format(noisy_image)
+        
+        os.makedirs('debug_images/g_g_2', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10,5))
         plt.subplot(1,2,1)
         plt.title('Input Image')
-        plt.imshow(img_np.astype('uint8') if img_np.dtype != 'uint8' else img_np)
+        plt.imshow(orig_np)
         plt.axis('off')
         plt.subplot(1,2,2)
-        plt.title('Noisy Image')
-        plt.imshow(noisy_np.astype('uint8') if noisy_np.dtype != 'uint8' else noisy_np)
+        plt.title(f'Gaussian Noise (std={std})')
+        plt.imshow(noisy_np)
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/r_r_1/input_and_noisy_test_m{mean}_std{visible_std}_{unique_id}.png')
+        plt.savefig(f'debug_images/g_g_2/input_and_gaussian_noise_std{std}_{unique_id}.png')
         plt.close()
         _gaussian_noise_save_counter += 1
-
-    noise = torch.randn_like(image, dtype=torch.float32) * std + mean
-    noisy_image = image.float() + noise
-
-    if image.dtype == torch.uint8:
-        noisy_image = torch.clamp(noisy_image, 0, 255).to(torch.uint8)
-
-    if _gaussian_noise_save_counter < 1:
-        # Display and save output image
-        noisy_np = noisy_image.detach().cpu().numpy()
-        if noisy_np.ndim == 3 and noisy_np.shape[0] in [1,3]:
-            noisy_np = noisy_np.transpose(1,2,0)
-        plt.figure()
-        plt.title('Noisy Image')
-        plt.imshow(noisy_np.astype('uint8') if noisy_np.dtype != 'uint8' else noisy_np)
-        plt.axis('off')
-        plt.savefig(f'debug_images/rorsy_m{mean}_std{visible_std}_{unique_id}.png')
-        plt.close()
-        _gaussian_noise_save_counter += 1
-
+    
     return noisy_image
 
 # def apply_motion_blur(ima
@@ -129,7 +128,7 @@ def apply_motion_blur(
     kernel_size: int = 41,
     angle_deg: float = 0.0,
     debug: bool = True,
-    debug_dir: str = "debug_images/r_r_1",
+    debug_dir: str = "debug_images/m_m_5_9",
 ):
     """
     Motion blur for PyTorch tensors.
@@ -294,7 +293,7 @@ def apply_motion_blur(
     return out_restored
 
 def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd numbers to change the intensity of the effect.
-    # print(f"Applying defocus blur with kernel size {kernel_size} to image of shape {image.shape}")
+    print(f"Applying defocus blur with kernel size {kernel_size} to image of shape {image.shape}")
     is_batched = len(image.shape) == 5
     is_3d = len(image.shape) == 3
     if is_batched:
@@ -611,7 +610,7 @@ def add_smoke_effect(image, intensity=0.7):
             inp_np = inp_np.transpose(1,2,0)
         if out_np.ndim == 3 and out_np.shape[0] in [1,3]:
             out_np = out_np.transpose(1,2,0)
-        os.makedirs('debug_images/r_r_1', exist_ok=True)
+        os.makedirs('debug_images/s_s_2', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10,5))
         plt.subplot(1,2,1)
@@ -623,7 +622,7 @@ def add_smoke_effect(image, intensity=0.7):
         plt.imshow(out_np.astype('uint8') if out_np.dtype != 'uint8' else out_np)
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/r_r_1/input_and_se_{diffuse_scale}_{diffuse_sigma}_{unique_id}.png')
+        plt.savefig(f'debug_images/s_s_2/input_and_se_{intensity}_{diffuse_scale}_{diffuse_sigma}_{unique_id}.png')
         plt.close()
         _smoke_effect_save_counter += 1
     # --------------------------------------------------------
