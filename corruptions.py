@@ -394,7 +394,7 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
 
     return blurred_tensor
 
-def uneven_illumination(image, strength=15):
+def uneven_illumination(image, strength=50):
     # Stop immediately if image is empty
     if any(dim == 0 for dim in image.shape):
         raise ValueError(f"uneven_illumination: Received empty image with shape {image.shape} and dtype {image.dtype}. Stopping.")
@@ -428,15 +428,40 @@ def uneven_illumination(image, strength=15):
     image_np = image.permute(0, 2, 3, 1).cpu().numpy().astype(np.float32)
     N = image_np.shape[0]
     result_list = []
-    min_grad = max(1 - strength, 0.7)
+    
+    # Create more aggressive illumination gradients
+    # Use exponential/power functions for stronger effects
+    strength_normalized = min(strength / 100.0, 0.95)  # Allow up to 95% effect
+    
     for i in range(N):
         frame = image_np[i]
         h_i, w_i, c_i = frame.shape
-        gradient = np.linspace(min_grad, 1, w_i, dtype=np.float32)
-        gradient = np.tile(gradient, (h_i, 1)).reshape(h_i, w_i, 1)
-        illuminated = frame * gradient
+        
+        # Create multiple gradient patterns for stronger effect
+        if strength_normalized < 0.3:
+            # Mild: Linear gradient
+            min_intensity = 1.0 - strength_normalized
+            gradient = np.linspace(min_intensity, 1.0, w_i, dtype=np.float32)
+        elif strength_normalized < 0.6:
+            # Medium: Quadratic gradient for more dramatic falloff
+            x = np.linspace(0, 1, w_i)
+            min_intensity = 0.1  # More aggressive minimum
+            gradient = min_intensity + (1.0 - min_intensity) * (x ** 2)
+        else:
+            # Strong: Exponential gradient for very dramatic effect
+            x = np.linspace(0, 1, w_i)
+            min_intensity = 0.05  # Very dark on one side
+            # Exponential curve: dark -> bright
+            gradient = min_intensity + (1.0 - min_intensity) * (x ** 3)
+        
+        # Apply gradient across width and broadcast to all pixels
+        gradient_2d = np.tile(gradient, (h_i, 1)).reshape(h_i, w_i, 1)
+        
+        # Apply illumination with stronger effect
+        illuminated = frame * gradient_2d
         illuminated = np.clip(illuminated, 0, 1)
         result_list.append(illuminated)
+        
     result_np = np.stack(result_list, axis=0)
     result_tensor = torch.from_numpy(result_np).permute(0, 3, 1, 2).to(image.device)
     # Convert back to original dtype if needed
@@ -468,27 +493,27 @@ def uneven_illumination(image, strength=15):
         else:
             out_np = to_disp_np(result_tensor)
 
-            diff = np.abs(out_np.astype(np.int16) - inp_np.astype(np.int16)).astype(np.uint8)
-            os.makedirs('debug_images/u_i_4', exist_ok=True)
-            unique_id = str(uuid.uuid4())
-            plt.figure(figsize=(15, 5))
-            plt.subplot(1, 3, 1)
-            plt.title('Input Image')
-            plt.imshow(inp_np)
-            plt.axis('off')
-            plt.subplot(1, 3, 2)
-            plt.title('Uneven Illuminated Image')
-            plt.imshow(out_np)
-            plt.axis('off')
-            plt.subplot(1, 3, 3)
-            plt.title('Absolute Difference')
-            # Show diff as color image (no grayscale)
-            plt.imshow(diff)
-            plt.axis('off')
-            plt.tight_layout()
-            plt.savefig(f'debug_images/u_i_4/input_output_diff_u_i_s{strength}_{unique_id}.png')
-            plt.close()
-            _uneven_illumination_save_counter += 1
+        diff = np.abs(out_np.astype(np.int16) - inp_np.astype(np.int16)).astype(np.uint8)
+        os.makedirs('debug_images/u_u_test', exist_ok=True)
+        unique_id = str(uuid.uuid4())
+        plt.figure(figsize=(15, 5))
+        plt.subplot(1, 3, 1)
+        plt.title('Input Image')
+        plt.imshow(inp_np)
+        plt.axis('off')
+        plt.subplot(1, 3, 2)
+        plt.title('Uneven Illuminated Image')
+        plt.imshow(out_np)
+        plt.axis('off')
+        plt.subplot(1, 3, 3)
+        plt.title('Absolute Difference')
+        # Show diff as color image (no grayscale)
+        plt.imshow(diff)
+        plt.axis('off')
+        plt.tight_layout()
+        plt.savefig(f'debug_images/u_u_test/input_output_diff_u_i_s{strength}_{unique_id}.png')
+        plt.close()
+        _uneven_illumination_save_counter += 1
     # --------------------------------------------------------
     return result_tensor
 
@@ -654,13 +679,14 @@ def random_corrupt(image):
     return image  # Return the (possibly corrupted) image
 
 # Main function to apply corruptions - renamed to 'corrupt' to match what the preprocessor expects
-def corrupt(image, corruption_type):
+def corrupt(image, corruption_type, strength=None):
     """
     Apply the specified corruption type to the image.
     
     Args:
         image: PyTorch tensor of shape (B, C, H, W) or (B, T, C, H, W)
         corruption_type: String specifying which corruption to apply
+        strength: Optional strength parameter for corruptions that support it
         
     Returns:
         Corrupted image with the same shape as input
@@ -678,7 +704,10 @@ def corrupt(image, corruption_type):
     elif corruption_type == 'defocus_blur':
         out = apply_defocus_blur(image)
     elif corruption_type == 'uneven_illumination':
-        out = uneven_illumination(image)
+        if strength is not None:
+            out = uneven_illumination(image, strength=strength)
+        else:
+            out = uneven_illumination(image, strength=50)  # Use default if not specified
     elif corruption_type == 'smoke_effect':
         out = add_smoke_effect(image, intensity=0.7)
     elif corruption_type == 'random' or corruption_type == 'random_corruptions':
@@ -693,6 +722,6 @@ def corrupt(image, corruption_type):
     return out
 
 # Keep the original 'corruption' function for backwards compatibility
-def corruption(image, corruption_type):
+def corruption(image, corruption_type, strength=None):
     """Alias for the corrupt function to maintain backward compatibility"""
-    return corrupt(image, corruption_type)
+    return corrupt(image, corruption_type, strength=strength)

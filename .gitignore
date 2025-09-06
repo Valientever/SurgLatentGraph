@@ -26,3 +26,5 @@ smoke_debug/
 debug_images/
 log_output/
 *.csv
+metrics/
+results_1/

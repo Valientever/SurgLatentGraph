@@ -22,7 +22,8 @@ custom_imports = dict(
 #     return args.corruption
 
 # corruption_type = get_corruption_arg()
-corruption_type = 'none'  # Default to 'none' if not specified
+# Use environment variable for corruption type, fallback to 'none'
+corruption_type = os.environ.get('TRAIN_CORRUPTION', 'none')
 
 
 # Set output directory to match shell script naming: results/{epochs}_epoch_cpu{cpu_count}_{model}_{train_desc}_{timestamp}

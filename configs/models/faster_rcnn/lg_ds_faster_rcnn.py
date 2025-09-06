@@ -23,6 +23,11 @@ custom_imports = dict(
 
 # Try to get corruption type from command line arguments
 def get_corruption_arg():
+    # First try environment variable (set by bash script), then command line argument
+    env_corruption = os.environ.get('TRAIN_CORRUPTION')
+    if env_corruption:
+        return env_corruption
+    
     parser = argparse.ArgumentParser()
     parser.add_argument('--corruption', type=str, default='none', help='Corruption type to apply')
     

@@ -14,6 +14,10 @@ print(f"Using train corruption type: {train_corruption}")
 test_corruption = os.environ.get('TEST_CORRUPTION', 'none')
 print(f"Using test corruption type: {test_corruption}")
 
+# Get corruption strength from environment variable (for uneven_illumination)
+corruption_strength = int(os.environ.get('CORRUPTION_STRENGTH', '50'))
+print(f"Using corruption strength: {corruption_strength}")
+
 # Modify dataset related settings
 
 data_root='data/mmdet_datasets/endoscapes'

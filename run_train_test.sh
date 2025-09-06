@@ -9,6 +9,7 @@
 #   --epochs, --epoch N           : Number of epochs for training (default: 20)
 #   --train-corruption TYPE       : Apply corruption during training (default: none)
 #   --test-corruption TYPE        : Apply corruption during testing (default: none)
+#   --corruption-strength N       : Strength parameter for corruptions (0-100, default: 50)
 #   --help                        : Show this help message
 #
 # Corruption options: none, gaussian_noise, motion_blur, defocus_blur, uneven_illumination, smoke_effect, random_corruptions
@@ -58,6 +59,7 @@ MODEL="all"
 EPOCHS=20
 TRAIN_CORRUPTION="none"
 TEST_CORRUPTION="none"
+CORRUPTION_STRENGTH=50
 LOG_SUBFOLDER="" # Default: no subfolder
 CPU_COUNT=$(nproc --all 2>/dev/null || echo "unknown")
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
@@ -121,6 +123,15 @@ while [[ $# -gt 0 ]]; do
             fi
             shift 2
             ;;
+        --corruption-strength)
+            CORRUPTION_STRENGTH="$2"
+            # Validate that it's a number between 0 and 100
+            if ! [[ "$CORRUPTION_STRENGTH" =~ ^[0-9]+$ ]] || [ "$CORRUPTION_STRENGTH" -lt 0 ] || [ "$CORRUPTION_STRENGTH" -gt 100 ]; then
+                echo "Error: Corruption strength must be a number between 0 and 100"
+                exit 1
+            fi
+            shift 2
+            ;;
         --log-subfolder)
             LOG_SUBFOLDER="$2"
             # Validate subfolder name (no special characters, spaces, etc.)
@@ -148,6 +159,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --epochs, --epoch N            : Number of epochs for training (default: 20)"
             echo "  --train-corruption TYPE        : Apply corruption during training (default: none)"
             echo "  --test-corruption TYPE         : Apply corruption during testing (default: none)"
+            echo "  --corruption-strength N        : Strength parameter for corruptions (0-100, default: 50)"
             echo "  --log-subfolder NAME           : Specify subfolder name for organizing log files (optional)"
             echo ""
             echo "Corruption types:"
@@ -163,6 +175,8 @@ while [[ $# -gt 0 ]]; do
             echo "  ./run_train_test.sh --mode train --model faster --train-corruption none"
             echo "  ./run_train_test.sh --mode test --model all --test-corruption gaussian_noise"
             echo "  ./run_train_test.sh --mode both --epoch 10 --train-corruption none --test-corruption motion_blur"
+            echo "  ./run_train_test.sh --mode test --test-corruption uneven_illumination --corruption-strength 70"
+            echo "  ./run_train_test.sh --mode both --epoch 10 --train-corruption none --test-corruption motion_blur"
             echo "  ./run_train_test.sh --mode train --model all --log-subfolder experiment_1"
             echo "  ./run_train_test.sh --mode both --model ds_faster --log-subfolder corruption_study_v2"
             exit 0
@@ -177,31 +191,22 @@ done
 
 # If checkpoint root is provided, set checkpoint paths automatically
 if [ -n "$CHECKPOINT_ROOT" ]; then
-    # For faster_rcnn
-    FAST_PATH="$CHECKPOINT_ROOT/lg_faster_rcnn/checkpoints/lg_faster_rcnn/best_*"
-    if [ -f "$FAST_PATH" ]; then
-        CHECKPOINT_FASTER="$FAST_PATH"
+    # For faster_rcnn - look for best checkpoint in the correct directory structure
+    ALT_FAST_PATH=$(find "$CHECKPOINT_ROOT/lg_faster_rcnn/checkpoints" -name "best_*.pth" | head -1)
+    if [ -n "$ALT_FAST_PATH" ]; then
+        CHECKPOINT_FASTER="$ALT_FAST_PATH"
         echo "Auto-selected Faster R-CNN checkpoint: $CHECKPOINT_FASTER"
     else
-        # Try to find any best_*.pth file
-        ALT_FAST_PATH=$(find "$CHECKPOINT_ROOT/lg_faster_rcnn/checkpoints/lg_faster_rcnn" -name "best_*.pth" | head -1)
-        if [ -n "$ALT_FAST_PATH" ]; then
-            CHECKPOINT_FASTER="$ALT_FAST_PATH"
-            echo "Auto-selected Faster R-CNN checkpoint: $CHECKPOINT_FASTER"
-        fi
+        echo "Warning: No Faster R-CNN checkpoint found in $CHECKPOINT_ROOT/lg_faster_rcnn/checkpoints"
     fi
-    # For ds_faster_rcnn
-    DS_PATH="$CHECKPOINT_ROOT/lg_ds_faster_rcnn/checkpoints/lg_ds_faster_rcnn/best_*"
-    if [ -f "$DS_PATH" ]; then
-        CHECKPOINT_DS_FASTER="$DS_PATH"
+    
+    # For ds_faster_rcnn - look for best checkpoint in the correct directory structure  
+    ALT_DS_PATH=$(find "$CHECKPOINT_ROOT/lg_ds_faster_rcnn/checkpoints" -name "best_*.pth" | head -1)
+    if [ -n "$ALT_DS_PATH" ]; then
+        CHECKPOINT_DS_FASTER="$ALT_DS_PATH"
         echo "Auto-selected DS Faster R-CNN checkpoint: $CHECKPOINT_DS_FASTER"
     else
-        # Try to find any best_*.pth file
-        ALT_DS_PATH=$(find "$CHECKPOINT_ROOT/lg_ds_faster_rcnn/checkpoints/lg_ds_faster_rcnn" -name "best_*.pth" | head -1)
-        if [ -n "$ALT_DS_PATH" ]; then
-            CHECKPOINT_DS_FASTER="$ALT_DS_PATH"
-            echo "Auto-selected DS Faster R-CNN checkpoint: $CHECKPOINT_DS_FASTER"
-        fi
+        echo "Warning: No DS Faster R-CNN checkpoint found in $CHECKPOINT_ROOT/lg_ds_faster_rcnn/checkpoints"
     fi
 fi
 
@@ -299,6 +304,7 @@ fi
 
 export TRAIN_CORRUPTION="$TRAIN_CORRUPTION"
 export TEST_CORRUPTION="$TEST_CORRUPTION"
+export CORRUPTION_STRENGTH="$CORRUPTION_STRENGTH"
 export METRICS_CSV="$METRICS_CSV"
 export RESULTS_DIR="${TEST_RESULTS_DIR}"
 # Function to run training
