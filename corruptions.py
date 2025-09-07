@@ -77,8 +77,15 @@ def add_gaussian_noise(image, mean=0, std=0.5):
     if _gaussian_noise_save_counter < 1:
         def to_display_format(img):
             img_np = img.detach().cpu().numpy()
+            # Handle 4D tensors (N, C, H, W) by taking the first image
+            if img_np.ndim == 4:
+                img_np = img_np[0]  # Take first image from batch
+            # Handle 3D tensors (C, H, W) 
             if img_np.ndim == 3 and img_np.shape[0] in [1,3]:
                 img_np = img_np.transpose(1,2,0)
+            # Handle single channel images
+            if img_np.ndim == 3 and img_np.shape[2] == 1:
+                img_np = img_np.squeeze(2)  # Remove channel dimension for grayscale
             if img_np.dtype != np.uint8:
                 if img_np.max() <= 1.0:
                     img_np = (img_np * 255).astype(np.uint8)
