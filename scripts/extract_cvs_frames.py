@@ -7,7 +7,7 @@ import shutil
 # Update these paths as needed
 csv_path = './cholec80_CVS.csv'  # Assuming the CSV is in the current working directory
 frames_root = './data/Cholec80'  # Relative to workspace root
-output_root = './data/Cholec80_CVS_test'
+output_root = './data/Cholec80_CVS_test/test'
 
 df = pd.read_csv(csv_path)
 

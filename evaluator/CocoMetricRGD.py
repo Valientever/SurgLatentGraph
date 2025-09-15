@@ -34,7 +34,7 @@ class CocoMetricRGD(CocoMetric):
     def __init__(self, data_root: str, data_prefix: str, use_pred_boxes_recon: bool,
             num_classes: int, additional_metrics: List = [], clip_eval: bool = False,
             pred_per_frame: bool = False, save_lg: bool = False, num_thresholds: int = 10,
-            task_type: str = 'multilabel', agg: str = 'per_video', ds_per_class: bool = True,
+            task_type: str = 'multiclass', agg: str = 'frame', ds_per_class: bool = True,
             save_reconstructions: bool = False, **kwargs):
         #agg options: frame, per_video, per_class
         # task_type options: multilabel, multiclass, multitask_multilabel, multitask_multiclass
@@ -400,10 +400,12 @@ class CocoMetricRGD(CocoMetric):
                                 logger_info.append(f'ds_average_precision_C{ind+1}: {i:.4f}')
                                 eval_results['ds_average_precision_C{}'.format(ind+1)] = i
 
+
                 elif self.task_type == 'multiclass':
                     # get preds and gt
                     ds_preds = torch.stack([p['ds'] for p in preds]).argmax(-1).view(-1)
-                    ds_gt = torch.stack([Tensor(g['ds'].astype(float)).view(-1) for g in gts]).long().view(-1)
+                    # Ensure ds_gt is a 1D tensor of the same length as ds_preds
+                    ds_gt = torch.tensor([int(np.array(g['ds']).item()) if hasattr(g['ds'], 'item') or np.array(g['ds']).size == 1 else int(g['ds'][0]) for g in gts]).long()
 
                     # define
                     torch_prec = Precision(task='multiclass', average='none', num_classes=self.num_classes)
@@ -554,7 +556,7 @@ class CocoMetricRGD(CocoMetric):
             for t in threshs:
                 preds = (pred_ds[:, c] > t).int()
                 metric_vals.append(MF.classification.accuracy(preds, gts, task='multiclass',
-                        num_classes=2, average='macro').detach().cpu().item())
+                        num_classes=3, average='macro').detach().cpu().item())
 
             selected_threshs.append(threshs[metric_vals.index(max(metric_vals))])
 
