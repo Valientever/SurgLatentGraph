@@ -12,21 +12,26 @@ import argparse
 
 def convert_csv_to_endoscapes_scale(csv_score):
     """
-    Convert CSV score (0-2) to endoscapes-compatible format
+    Convert CSV score (0-2) to normalized format for model compatibility
     
-    Two options:
-    1. Direct mapping: 0→0.0, 1→0.5, 2→1.0 (uses 0-2 scale)
-    2. Endoscapes mapping: 0→0.0, 1→0.333, 2→0.667, (3→1.0) (extends to 0-3 scale)
+    CVS Dataset uses 0-2 scale:
+    - 0: Not visible/absent
+    - 1: Partially visible/questionable  
+    - 2: Clearly visible/present
     
-    Using option 2 for compatibility with endoscapes model
+    Using direct linear mapping to 0.0-1.0:
+    - 0 → 0.0 (0%)
+    - 1 → 0.5 (50%) 
+    - 2 → 1.0 (100%)
+    
+    This preserves CVS semantics without forcing compatibility with endoscapes 0-3 scale.
     """
-    # Map 0-2 to 0-3 scale equivalents, then normalize
     if csv_score == 0:
-        return 0.0                    # 0/3
+        return 0.0
     elif csv_score == 1:
-        return 1.0 / 3.0             # 1/3 = 0.3333...
+        return 0.5  # Middle value for partial visibility
     elif csv_score == 2:
-        return 2.0 / 3.0             # 2/3 = 0.6666...
+        return 1.0  # Full value for clear visibility
     else:
         return 0.0  # Default for invalid values
 
