@@ -15,6 +15,7 @@ import io
 import cv2
 import csv
 import numpy as np
+import numpy as np
 import networkx as nx
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
@@ -99,6 +100,10 @@ class CocoMetricRGD(CocoMetric):
                     if 'video_id' in data_sample:
                         result['video_id'] = data_sample['video_id']
                         gt['video_id'] = data_sample['video_id']
+
+                    # add ds data
+                    if 'ds' in data_sample:
+                        gt['ds'] = data_sample['ds']
 
                     if self._coco_api is None:
                         # TODO: Need to refactor to support LoadAnnotations
@@ -400,12 +405,24 @@ class CocoMetricRGD(CocoMetric):
                                 logger_info.append(f'ds_average_precision_C{ind+1}: {i:.4f}')
                                 eval_results['ds_average_precision_C{}'.format(ind+1)] = i
 
-
                 elif self.task_type == 'multiclass':
                     # get preds and gt
                     ds_preds = torch.stack([p['ds'] for p in preds]).argmax(-1).view(-1)
-                    # Ensure ds_gt is a 1D tensor of the same length as ds_preds
-                    ds_gt = torch.tensor([int(np.array(g['ds']).item()) if hasattr(g['ds'], 'item') or np.array(g['ds']).size == 1 else int(g['ds'][0]) for g in gts]).long()
+                    
+                    # Handle CVS data format - convert arrays to single class labels
+                    ds_gt_list = []
+                    for g in gts:
+                        ds_val = g['ds']
+                        if isinstance(ds_val, (list, np.ndarray)) and len(ds_val) > 1:
+                            # CVS format: [two_structures, cystic_plate, hepatocystic_triangle]
+                            # Convert to single class by taking max value (0, 1, or 2)
+                            class_label = int(np.max(ds_val))
+                        else:
+                            # Single value format
+                            class_label = int(np.array(ds_val).item())
+                        ds_gt_list.append(class_label)
+                    
+                    ds_gt = torch.tensor(ds_gt_list, dtype=torch.long)
 
                     # define
                     torch_prec = Precision(task='multiclass', average='none', num_classes=self.num_classes)
@@ -556,7 +573,7 @@ class CocoMetricRGD(CocoMetric):
             for t in threshs:
                 preds = (pred_ds[:, c] > t).int()
                 metric_vals.append(MF.classification.accuracy(preds, gts, task='multiclass',
-                        num_classes=3, average='macro').detach().cpu().item())
+                        num_classes=2, average='macro').detach().cpu().item())
 
             selected_threshs.append(threshs[metric_vals.index(max(metric_vals))])
 
