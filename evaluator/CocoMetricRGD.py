@@ -15,7 +15,6 @@ import io
 import cv2
 import csv
 import numpy as np
-import numpy as np
 import networkx as nx
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
@@ -35,7 +34,7 @@ class CocoMetricRGD(CocoMetric):
     def __init__(self, data_root: str, data_prefix: str, use_pred_boxes_recon: bool,
             num_classes: int, additional_metrics: List = [], clip_eval: bool = False,
             pred_per_frame: bool = False, save_lg: bool = False, num_thresholds: int = 10,
-            task_type: str = 'multiclass', agg: str = 'frame', ds_per_class: bool = True,
+            task_type: str = 'multilabel', agg: str = 'frame', ds_per_class: bool = True,
             save_reconstructions: bool = False, **kwargs):
         #agg options: frame, per_video, per_class
         # task_type options: multilabel, multiclass, multitask_multilabel, multitask_multiclass
@@ -100,10 +99,6 @@ class CocoMetricRGD(CocoMetric):
                     if 'video_id' in data_sample:
                         result['video_id'] = data_sample['video_id']
                         gt['video_id'] = data_sample['video_id']
-
-                    # add ds data
-                    if 'ds' in data_sample:
-                        gt['ds'] = data_sample['ds']
 
                     if self._coco_api is None:
                         # TODO: Need to refactor to support LoadAnnotations
@@ -408,21 +403,7 @@ class CocoMetricRGD(CocoMetric):
                 elif self.task_type == 'multiclass':
                     # get preds and gt
                     ds_preds = torch.stack([p['ds'] for p in preds]).argmax(-1).view(-1)
-                    
-                    # Handle CVS data format - convert arrays to single class labels
-                    ds_gt_list = []
-                    for g in gts:
-                        ds_val = g['ds']
-                        if isinstance(ds_val, (list, np.ndarray)) and len(ds_val) > 1:
-                            # CVS format: [two_structures, cystic_plate, hepatocystic_triangle]
-                            # Convert to single class by taking max value (0, 1, or 2)
-                            class_label = int(np.max(ds_val))
-                        else:
-                            # Single value format
-                            class_label = int(np.array(ds_val).item())
-                        ds_gt_list.append(class_label)
-                    
-                    ds_gt = torch.tensor(ds_gt_list, dtype=torch.long)
+                    ds_gt = torch.stack([Tensor(g['ds'].astype(float)).view(-1) for g in gts]).long().view(-1)
 
                     # define
                     torch_prec = Precision(task='multiclass', average='none', num_classes=self.num_classes)
