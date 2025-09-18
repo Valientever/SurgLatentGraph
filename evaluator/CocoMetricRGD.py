@@ -20,6 +20,7 @@ import matplotlib.pyplot as plt
 from matplotlib import font_manager
 from matplotlib import rc
 from typing import List
+from ipdb import set_trace
 
 train_corruption = os.environ.get('TRAIN_CORRUPTION', 'none')
 print(f"Using train corruption type: {train_corruption}")
@@ -77,7 +78,23 @@ class CocoMetricRGD(CocoMetric):
                 super().process(data_batch, data_samples)
 
             else:
-                for data_sample in data_samples:
+                for idx, data_sample in enumerate(data_samples):
+                    # DEBUG: Track frame-level processing
+                    print(f"🔄 PROCESSING FRAME {idx} in current batch")
+                    print(f"   img_id: {data_sample.get('img_id', 'N/A')}")
+                    print(f"   video_id: {data_sample.get('video_id', 'N/A')}")
+                    if 'pred_ds' in data_sample:
+                        print(f"   pred_ds: {data_sample['pred_ds']}")
+                    if 'ds' in data_sample:
+                        print(f"   gt_ds: {data_sample['ds']}")
+                    print(f"   Keys in data_sample: {list(data_sample.keys())}")
+                    print("---")
+                    
+                    # CONDITIONAL DEBUG: Stop only if img_id == 1226
+                    if data_sample.get('img_id', None) == 1226:
+                        from ipdb import set_trace
+                        print("\n🛑 Hit img_id 1226! Entering ipdb...\n")
+                        # set_trace()
                     result = dict()
                     result['img_id'] = data_sample['img_id']
                     if 'pred_instances' in data_sample:
@@ -126,6 +143,11 @@ class CocoMetricRGD(CocoMetric):
                 if 'pred_ds' in data_sample:
                     p['ds'] = data_sample['pred_ds']
                     g['ds'] = data_sample['ds']
+                    # CONDITIONAL DEBUG: Stop only if img_id == 1226
+                    if data_sample.get('img_id', None) == 1226:
+                        from ipdb import set_trace
+                        print("\n🛑 Hit img_id 1226! Entering ipdb...\n")
+                        # set_trace()
 
                 if 'is_ds_keyframe' in data_sample:
                     p['is_ds_keyframe'] = data_sample['is_ds_keyframe']
@@ -150,18 +172,56 @@ class CocoMetricRGD(CocoMetric):
         img_paths = self._coco_api.load_imgs(self.img_ids)
         gts, preds = list(map(list, zip(*results)))
 
+        # DEBUG: Add comprehensive debugging for video/frame analysis
+        print(f"\n🔍 COMPUTE_METRICS DEBUG ANALYSIS:")
+        print(f"   Total predictions/gts: {len(preds)}")
+        print(f"   Annotation file: {getattr(self, 'ann_file', 'Not available')}")
+        
+        # Check if we have video information
+        video_ids = []
+        frame_info = []
+        ds_pred_info = []
+        ds_gt_info = []
+        
+        for i, (pred, gt) in enumerate(zip(preds, gts)):
+            video_id = pred.get('video_id', 'N/A')
+            img_id = pred.get('img_id', 'N/A')
+            
+            video_ids.append(video_id)
+            frame_info.append({'idx': i, 'video_id': video_id, 'img_id': img_id})
+            
+            if 'ds' in pred:
+                ds_pred_info.append(pred['ds'])
+            if 'ds' in gt:
+                ds_gt_info.append(gt['ds'])
+        
+        print(f"   Unique video_ids: {sorted(set(video_ids)) if video_ids[0] != 'N/A' else 'No video_ids found'}")
+        print(f"   Frame count per video: {len(set(video_ids)) if video_ids[0] != 'N/A' else 'Cannot determine'}")
+        print(f"   DS predictions available: {len(ds_pred_info)}")
+        print(f"   DS ground truth available: {len(ds_gt_info)}")
+        
+        if len(ds_pred_info) > 0:
+            print(f"   Sample DS prediction shapes: {[torch.tensor(d).shape if torch.is_tensor(d) else f'shape:{len(d)}' for d in ds_pred_info[:3]]}")
+        if len(ds_gt_info) > 0:
+            print(f"   Sample DS GT shapes: {[torch.tensor(d).shape if torch.is_tensor(d) else f'shape:{len(d)}' for d in ds_gt_info[:3]]}")
+        
+        # Add debug breakpoint for detailed inspection
+        from ipdb import set_trace
+        print(f"   🛑 SETTING DEBUG BREAKPOINT - Inspect video/frame data")
+        # set_trace()  # Access: preds, gts, video_ids, frame_info, ds_pred_info, ds_gt_info
+        
         # Debug prints to understand CSV generation conditions
         print(f"DEBUG compute_metrics: Starting evaluation")
         print(f"DEBUG compute_metrics: self.agg = {self.agg}")
         print(f"DEBUG compute_metrics: self.task_type = {self.task_type}")
         print(f"DEBUG compute_metrics: len(preds) = {len(preds)}")
-        if len(preds) > 0:
-            print(f"DEBUG compute_metrics: preds[0].keys() = {preds[0].keys()}")
-            print(f"DEBUG compute_metrics: 'ds' in preds[0] = {'ds' in preds[0]}")
-            if 'video_id' in preds[0]:
-                print(f"DEBUG compute_metrics: video_id in preds[0] = True")
-            else:
-                print(f"DEBUG compute_metrics: video_id in preds[0] = False")
+        # if len(preds) > 0:
+        #     print(f"DEBUG compute_metrics: preds[0].keys() = {preds[0].keys()}")
+        #     print(f"DEBUG compute_metrics: 'ds' in preds[0] = {'ds' in preds[0]}")
+        #     if 'video_id' in preds[0]:
+        #         print(f"DEBUG compute_metrics: video_id in preds[0] = True")
+        #     else:
+        #         print(f"DEBUG compute_metrics: video_id in preds[0] = False")
 
         if self.outfile_prefix is not None:
             result_files = self.results2json(preds, self.outfile_prefix, gts=gts)
@@ -264,10 +324,15 @@ class CocoMetricRGD(CocoMetric):
 
             else:
                 if self.task_type == 'multilabel':
+                    # set_trace()
                     torch_ap = AP(task='multilabel', num_labels=self.num_classes, average='none')
                     ds_preds = torch.stack([p['ds'] for p in preds]).sigmoid()
                     ds_gt = torch.stack([Tensor(g['ds']).round() for g in gts]).long()
                     print(f"Line 242 from CocoMetricRGD is being called")
+                    
+                    # DEBUG: Access prediction and GT tensors before AP calculation
+                    # from ipdb import set_trace
+                    # set_trace()  # Access: ds_preds, ds_gt tensors with shape [N, 3], also preds, gts lists
 
                     if 'per_video' in self.agg:
                         # split ds_preds, gt by video
@@ -387,6 +452,7 @@ class CocoMetricRGD(CocoMetric):
 
                     else:
                         print(f"Line 277 from CocoMetricRGD is being called")
+                        # set_trace()
                         ds_ap = torch_ap(ds_preds, ds_gt)
 
                         # log overall
