@@ -80,19 +80,19 @@ class CocoMetricRGD(CocoMetric):
             else:
                 for idx, data_sample in enumerate(data_samples):
                     # DEBUG: Track frame-level processing
-                    print(f"🔄 PROCESSING FRAME {idx} in current batch")
-                    print(f"   img_id: {data_sample.get('img_id', 'N/A')}")
-                    print(f"   video_id: {data_sample.get('video_id', 'N/A')}")
-                    if 'pred_ds' in data_sample:
-                        print(f"   pred_ds: {data_sample['pred_ds']}")
-                    if 'ds' in data_sample:
-                        print(f"   gt_ds: {data_sample['ds']}")
-                    print(f"   Keys in data_sample: {list(data_sample.keys())}")
-                    print("---")
+                    # print(f"🔄 PROCESSING FRAME {idx} in current batch")
+                    # print(f"   img_id: {data_sample.get('img_id', 'N/A')}")
+                    # print(f"   video_id: {data_sample.get('video_id', 'N/A')}")
+                    # if 'pred_ds' in data_sample:
+                    #     print(f"   pred_ds: {data_sample['pred_ds']}")
+                    # if 'ds' in data_sample:
+                    #     print(f"   gt_ds: {data_sample['ds']}")
+                    # print(f"   Keys in data_sample: {list(data_sample.keys())}")
+                    # print("---")
                     
                     # CONDITIONAL DEBUG: Stop only if img_id == 1226
                     if data_sample.get('img_id', None) == 1226:
-                        from ipdb import set_trace
+                        # from ipdb import set_trace
                         print("\n🛑 Hit img_id 1226! Entering ipdb...\n")
                         # set_trace()
                     result = dict()
@@ -145,7 +145,7 @@ class CocoMetricRGD(CocoMetric):
                     g['ds'] = data_sample['ds']
                     # CONDITIONAL DEBUG: Stop only if img_id == 1226
                     if data_sample.get('img_id', None) == 1226:
-                        from ipdb import set_trace
+                        # from ipdb import set_trace
                         print("\n🛑 Hit img_id 1226! Entering ipdb...\n")
                         # set_trace()
 
@@ -206,7 +206,7 @@ class CocoMetricRGD(CocoMetric):
             print(f"   Sample DS GT shapes: {[torch.tensor(d).shape if torch.is_tensor(d) else f'shape:{len(d)}' for d in ds_gt_info[:3]]}")
         
         # Add debug breakpoint for detailed inspection
-        from ipdb import set_trace
+        # from ipdb import set_trace
         print(f"   🛑 SETTING DEBUG BREAKPOINT - Inspect video/frame data")
         # set_trace()  # Access: preds, gts, video_ids, frame_info, ds_pred_info, ds_gt_info
         
@@ -215,13 +215,13 @@ class CocoMetricRGD(CocoMetric):
         print(f"DEBUG compute_metrics: self.agg = {self.agg}")
         print(f"DEBUG compute_metrics: self.task_type = {self.task_type}")
         print(f"DEBUG compute_metrics: len(preds) = {len(preds)}")
-        # if len(preds) > 0:
-        #     print(f"DEBUG compute_metrics: preds[0].keys() = {preds[0].keys()}")
-        #     print(f"DEBUG compute_metrics: 'ds' in preds[0] = {'ds' in preds[0]}")
-        #     if 'video_id' in preds[0]:
-        #         print(f"DEBUG compute_metrics: video_id in preds[0] = True")
-        #     else:
-        #         print(f"DEBUG compute_metrics: video_id in preds[0] = False")
+        if len(preds) > 0:
+            print(f"DEBUG compute_metrics: preds[0].keys() = {preds[0].keys()}")
+            print(f"DEBUG compute_metrics: 'ds' in preds[0] = {'ds' in preds[0]}")
+            if 'video_id' in preds[0]:
+                print(f"DEBUG compute_metrics: video_id in preds[0] = True")
+            else:
+                print(f"DEBUG compute_metrics: video_id in preds[0] = False")
 
         if self.outfile_prefix is not None:
             result_files = self.results2json(preds, self.outfile_prefix, gts=gts)
