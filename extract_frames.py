@@ -4,17 +4,29 @@ import shutil
 from pathlib import Path
 
 # Source and target directories
-base_source_dir = "/workspace/data/Cholec80_CVS_test/test"
-target_dir = "/workspace/data/Cholec80_CVS/test"
+base_source_dir = "/workspace/data/Cholec80_CVS_test/test_folder"
+target_dir = "/workspace/data/Cholec80_CVS_test/test"
 
 # Create target directory if it doesn't exist
 os.makedirs(target_dir, exist_ok=True)
 
-# Get all video directories (should be numbered 01 to 80)
+# Get video directories for videos 41-80 only
 base_source_path = Path(base_source_dir)
-video_dirs = sorted([d for d in base_source_path.iterdir() if d.is_dir()])
+all_video_dirs = sorted([d for d in base_source_path.iterdir() if d.is_dir()])
 
-print(f"Found {len(video_dirs)} video directories in {base_source_dir}")
+# Filter for videos 41-80
+video_dirs = []
+for d in all_video_dirs:
+    try:
+        video_num = int(d.name)
+        if 41 <= video_num <= 80:
+            video_dirs.append(d)
+    except ValueError:
+        # Skip directories that don't have numeric names
+        continue
+
+print(f"Found {len(all_video_dirs)} total video directories in {base_source_dir}")
+print(f"Filtering for videos 41-80: {len(video_dirs)} directories selected")
 print(f"Target directory: {target_dir}")
 
 total_files_processed = 0
@@ -36,11 +48,13 @@ for video_dir in video_dirs:
     
     # Copy and rename files for this video
     for i, jpg_file in enumerate(jpg_files):
-        # Extract frame number from filename (remove leading zeros and .jpg)
-        frame_num = int(jpg_file.stem)
+        # Extract frame number from filename and convert to integer to remove leading zeros
+        # This converts '00000150' -> 150, '00005850' -> 5850, etc.
+        frame_num_str = jpg_file.stem  # e.g., '00000150'
+        frame_num = int(frame_num_str)  # Convert to int to remove leading zeros: 150
         
         # Create new filename in endoscapes format: videoID_frameNumber.jpg
-        new_filename = f"{video_id}_{frame_num}.jpg"
+        new_filename = f"{video_id}_{frame_num}.jpg"  # e.g., "02_150.jpg", "02_5850.jpg"
         
         # Full paths
         source_file = jpg_file
@@ -56,7 +70,7 @@ for video_dir in video_dirs:
     print(f"  Completed video {video_id}: {len(jpg_files)} frames extracted")
 
 print(f"\n=== EXTRACTION COMPLETE ===")
-print(f"Processed {len(video_dirs)} videos")
+print(f"Processed {len(video_dirs)} videos (videos 41-80)")
 print(f"Total frames extracted: {total_files_processed}")
 print(f"All files saved to: {target_dir}")
-print(f"Format: videoID_frameNumber.jpg (e.g., '01_0.jpg', '02_1257.jpg')")
+print(f"Format: videoID_frameNumber.jpg (e.g., '41_0.jpg', '42_1256.jpg', '80_5850.jpg')")
