@@ -101,7 +101,7 @@ def safe_normalize_ds_values(annotation_file_path):
         return False
 
 def main():
-    annotation_file = "/workspace/data/Cholec80_CVS/test/annotation_ds_coco.json"
+    annotation_file = "/home/santhi/Documents/SurgLatentGraph/data/Cholec80_CVS_test/test/annotation_ds_coco.json"
     
     if not Path(annotation_file).exists():
         print(f"❌ Error: Annotation file not found: {annotation_file}")

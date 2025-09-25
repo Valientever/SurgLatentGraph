@@ -7,17 +7,7 @@ The DS (Deep Surgery) format includes weighted annotations and is required by th
 
 This script:
 1. Reads existing CVS COCO annotation files
-2. Calculates DS weights     print("\n✅ DS COCO files generation complete!")
-    print("\nGenerated files:")
-    for split in ['train', 'val', 'test']:
-        output_file = Path("/workspace/data/Cholec80_CVS") / split / "annotation_ds_coco.json"
-        if output_file.exists():
-            print(f"  {output_file}")
-    
-    # Verification: Check that different frames from same video now have different CVS scores
-    print("\n🔍 Verification: Checking temporal CVS assignment...")
-    with open(Path("/workspace/data/Cholec80_CVS") / "test" / "annotation_ds_coco.json", 'r') as f:
-        verification_data = json.load(f)S score distributions  
+2. Calculates DS weights based on CVS score distributions  
 3. Adds DS metadata and weights to create DS COCO format
 4. Generates annotation_ds_coco.json files for train/val/test splits
 
@@ -158,62 +148,45 @@ def calculate_cvs_weights(images_data):
     
     return weights
 
-def convert_to_ds_coco(input_file, output_file, cvs_data, target_video_id=2):
-    """Convert CVS COCO file to DS COCO format with temporal CVS scores, filtering for specific video"""
+def convert_to_ds_coco(input_file, output_file, cvs_data):
+    """Convert CVS COCO file to DS COCO format with temporal CVS scores"""
     print(f"\nConverting {input_file} -> {output_file}")
-    print(f"Filtering for video ID: {target_video_id}")
     
     # Load existing CVS COCO file
     with open(input_file, 'r') as f:
         coco_data = json.load(f)
     
-    # Filter images for the target video and update filename format
-    print("Filtering images for target video and updating filenames...")
-    filtered_images = []
+    # Update CVS scores for each image based on temporal data
+    print("Updating CVS scores based on temporal annotations...")
     updated_count = 0
     
     for img in coco_data['images']:
         filename = img['file_name']
         
-        # Extract video ID and frame number from filename (e.g., "01/00000000.jpg" or "02/00000000.jpg")
+        # Extract video ID and frame number from filename (e.g., "01/00000000.jpg")
         parts = filename.split('/')
         if len(parts) >= 2:
             try:
                 video_id = int(parts[0])
+                frame_number = int(parts[1].split('.')[0])  # Frame number = seconds (FPS = 1.0)
                 
-                # Only process images from the target video
-                if video_id == target_video_id:
-                    frame_number = int(parts[1].split('.')[0])  # Frame number = seconds (FPS = 1.0)
-                    
-                    # Update filename to match our extracted format: "02_0.jpg", "02_1.jpg", etc.
-                    new_filename = f"{target_video_id:02d}_{frame_number}.jpg"
-                    img['file_name'] = new_filename
-                    
-                    # Get CVS score for this specific frame
-                    cvs_scores = get_cvs_score_for_frame(video_id, frame_number, cvs_data)
-                    
-                    # Update the image's CVS scores
-                    img['ds'] = cvs_scores
-                    
-                    filtered_images.append(img)
-                    updated_count += 1
-                    
+                # Get CVS score for this specific frame
+                cvs_scores = get_cvs_score_for_frame(video_id, frame_number, cvs_data)
+                
+                # Update the image's CVS scores
+                img['ds'] = cvs_scores
+                updated_count += 1
+                
             except ValueError:
-                # Skip images with invalid filename format
-                continue
+                # Keep existing CVS score if video ID extraction fails
+                if 'ds' not in img:
+                    img['ds'] = [0.0, 0.0, 0.0]
+        else:
+            # Keep existing CVS score if filename format is unexpected
+            if 'ds' not in img:
+                img['ds'] = [0.0, 0.0, 0.0]
     
-    print(f"  Filtered {len(filtered_images)} images from video {target_video_id}")
     print(f"  Updated CVS scores for {updated_count} images")
-    
-    # Update the images list in COCO data
-    coco_data['images'] = filtered_images
-    
-    # Filter annotations to match the filtered images
-    image_ids = set(img['id'] for img in filtered_images)
-    filtered_annotations = [ann for ann in coco_data.get('annotations', []) if ann['image_id'] in image_ids]
-    coco_data['annotations'] = filtered_annotations
-    
-    print(f"  Kept {len(filtered_annotations)} annotations matching filtered images")
     
     # Calculate weights based on updated CVS distribution
     ds_weights = calculate_cvs_weights(coco_data['images'])
@@ -284,10 +257,10 @@ def main():
         print(f"Error: Input file not found: {input_file}")
         return
     
-    # Create DS annotation for test (video 2 only)
-    base_dir_2 = Path("/workspace/data/Cholec80_CVS")
+    # Create DS annotation for test
+    base_dir_2 = "/workspace/data/Cholec80_CVS"
     output_file = base_dir_2 / "test" / "annotation_ds_coco.json"
-    convert_to_ds_coco(input_file, output_file, cvs_data, target_video_id=2)
+    convert_to_ds_coco(input_file, output_file, cvs_data)
     
     # Create train and val directories and copy DS annotations (required by model config)
     for split in ['train', 'val']:
