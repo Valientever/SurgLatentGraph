@@ -310,28 +310,91 @@ def apply_motion_blur(
     return out_restored
 
 def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd numbers to change the intensity of the effect.
+    """
+    Apply defocus blur corruption to an image tensor.
+    Accepts:
+      - 3D:  (C,H,W) or (H,W,C)
+      - 4D:  (N,C,H,W) or (N,H,W,C)
+      - 5D:  (B,T,C,H,W) or (B,T,H,W,C)
+    Returns a tensor with the SAME rank and channel/layout as the input.
+    """
+    # Input validation - same as other corruption functions
+    if any(dim == 0 for dim in image.shape):
+        raise ValueError(f"apply_defocus_blur: empty image {tuple(image.shape)} dtype={image.dtype}")
+    
     print(f"Applying defocus blur with kernel size {kernel_size} to image of shape {image.shape}")
-    is_batched = len(image.shape) == 5
-    is_3d = len(image.shape) == 3
-    if is_batched:
-        batch_size, timesteps, channels, height, width = image.shape
-        image = image.view(-1, channels, height, width)  # Flatten batch & time
-    elif is_3d:
-        image = image.unsqueeze(0)  # Add batch dimension
+    
+    device, orig_dtype = image.device, image.dtype
+    orig_shape = tuple(image.shape)
+    dim = image.dim()
+    
+    # Layout normalization similar to motion blur
+    def _to_nchw(img: torch.Tensor):
+        d = img.dim()
+        if d == 3:
+            # (C,H,W) or (H,W,C)
+            if img.shape[0] in (1, 3):  # CHW
+                nchw = img.unsqueeze(0)  # N=1
+                def restore(x): return x.squeeze(0)
+                return nchw, restore, ('CHW',)
+            elif img.shape[-1] in (1, 3):  # HWC
+                nchw = img.permute(2, 0, 1).unsqueeze(0)
+                def restore(x): return x.squeeze(0).permute(1, 2, 0)
+                return nchw, restore, ('HWC',)
+            else:
+                raise ValueError(f"3D tensor must be CHW or HWC, got {tuple(img.shape)}")
+        elif d == 4:
+            # (N,C,H,W) or (N,H,W,C)
+            if img.shape[1] in (1, 3):  # NCHW
+                def restore(x): return x
+                return img, restore, ('NCHW',)
+            elif img.shape[-1] in (1, 3):  # NHWC
+                nchw = img.permute(0, 3, 1, 2)
+                def restore(x): return x.permute(0, 2, 3, 1)
+                return nchw, restore, ('NHWC',)
+            else:
+                raise ValueError(f"4D tensor must be NCHW or NHWC, got {tuple(img.shape)}")
+        elif d == 5:
+            # (B,T,C,H,W) or (B,T,H,W,C)
+            if img.shape[2] in (1, 3):  # BTCHW
+                B, T, C, H, W = img.shape
+                nchw = img.view(B*T, C, H, W)
+                def restore(x): return x.view(B, T, C, H, W)
+                return nchw, restore, ('BTCHW', (B, T, C, H, W))
+            elif img.shape[-1] in (1, 3):  # BTHWC
+                B, T, H, W, C = img.shape
+                nchw = img.permute(0, 1, 4, 2, 3).contiguous().view(B*T, C, H, W)
+                def restore(x): return x.view(B, T, C, H, W).permute(0, 1, 3, 4, 2)
+                return nchw, restore, ('BTHWC', (B, T, H, W, C))
+            else:
+                raise ValueError(f"5D tensor must be BTCHW or BTHWC, got {tuple(img.shape)}")
+        else:
+            raise ValueError(f"Unsupported rank {d}; expected 3/4/5.")
 
-    original_tensor = image.clone()
+    nchw, restore_layout, layout_info = _to_nchw(image)
+    N, C, H, W = nchw.shape
+    
+    # Kernel size validation - same as motion blur
+    kmax = int(min(H, W))
+    ks_req = int(max(1, kernel_size))
+    eff_ks = min(ks_req, kmax)
+    if eff_ks % 2 == 0:
+        eff_ks += 1
+    
+    print(f"[DefocusBlur] orig={orig_shape}, layout={layout_info}, NHWC={(N,H,W,C)}, "
+          f"requested_ks={ks_req}, kmax={kmax}, eff_ks={eff_ks}")
 
-
+    original_tensor = nchw.clone()
 
     # Convert to (N, H, W, C) format for OpenCV, ensure uint8
-    image_np = image.permute(0, 2, 3, 1).cpu().numpy()  # (N, H, W, C)
+    image_np = nchw.permute(0, 2, 3, 1).cpu().numpy()  # (N, H, W, C)
     if image_np.dtype != np.uint8:
         mx = np.max(image_np) if image_np.size else 1.0
         if mx <= 1.0:
             image_np = image_np * 255.0
         image_np = np.clip(image_np, 0, 255).astype(np.uint8)
 
-    # If input is single channel, convert to 3 channel, else keep as is
+    # Handle single channel images
     if image_np.shape[-1] == 1:
         image_np_color = np.repeat(image_np, 3, axis=-1)
     else:
@@ -340,27 +403,36 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
     # Convert RGB to BGR for OpenCV (ensure positive strides)
     image_np_bgr = image_np_color[..., ::-1].copy()
 
-    # Apply Gaussian blur to each frame (preserve color)
+    # Apply Gaussian blur to each frame with error handling
     blurred_np_bgr = []
     for img in image_np_bgr:
-        blurred = cv2.GaussianBlur(img, (kernel_size, kernel_size), 0)
-        # If result is 2D (grayscale), convert to 3 channel
-        if blurred.ndim == 2:
-            blurred = np.stack([blurred]*3, axis=-1)
-        blurred_np_bgr.append(blurred)
+        try:
+            blurred = cv2.GaussianBlur(img, (eff_ks, eff_ks), 0)
+            # If result is 2D (grayscale), convert to 3 channel
+            if blurred.ndim == 2:
+                blurred = np.stack([blurred]*3, axis=-1)
+            blurred_np_bgr.append(blurred)
+        except cv2.error as e:
+            print(f"[DefocusBlur] OpenCV error with kernel size {eff_ks}: {e}")
+            # Fallback to original image if blur fails
+            blurred_np_bgr.append(img)
+    
     blurred_np_bgr = np.stack(blurred_np_bgr, axis=0)
 
     # Convert BGR back to RGB (ensure positive strides)
     blurred_np = blurred_np_bgr[..., ::-1].copy()
 
-    # Convert back to PyTorch tensor, keep as uint8
-    blurred_tensor = torch.from_numpy(blurred_np).permute(0, 3, 1, 2).to(image.device)
+    # Convert back to PyTorch tensor
+    blurred_nchw = torch.from_numpy(blurred_np).permute(0, 3, 1, 2).to(device)
+    
+    # Restore original dtype
+    if orig_dtype == torch.uint8:
+        blurred_nchw = blurred_nchw.to(torch.uint8)
+    else:
+        blurred_nchw = blurred_nchw.float() / 255.0
 
-    # Reshape back if input was 5D or 3D
-    if is_batched:
-        blurred_tensor = blurred_tensor.view(batch_size, timesteps, channels, height, width)
-    elif is_3d:
-        blurred_tensor = blurred_tensor.squeeze(0)  # Remove batch dimension
+    # Restore original layout/rank
+    blurred_tensor = restore_layout(blurred_nchw)
 
     # --- Plot and save debug image (only once per session) ---
     import matplotlib
@@ -373,7 +445,15 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
     if _defocus_blur_save_counter < 1:
         def to_disp_np(t):
             arr = t.detach().cpu().numpy()
-            if arr.ndim == 3 and arr.shape[0] in (1, 3):
+            # Handle different tensor layouts similar to motion blur
+            if arr.ndim == 5:  # (B,T,C,H,W) or (B,T,H,W,C)
+                if arr.shape[2] in (1,3):     # BTCHW
+                    arr = arr[0, 0]            # (C,H,W)
+                else:                       # BTHWC
+                    arr = arr[0, 0]            # (H,W,C)
+            if arr.ndim == 4:  # (N,C,H,W) or (N,H,W,C)
+                arr = arr[0]
+            if arr.ndim == 3 and arr.shape[0] in (1, 3):  # (C,H,W) -> (H,W,C)
                 arr = arr.transpose(1, 2, 0)
             if arr.ndim == 2:
                 arr = np.expand_dims(arr, axis=-1)
@@ -386,28 +466,31 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
                 arr = np.clip(arr, 0, 255).astype(np.uint8)
             return arr
 
-        inp_np = to_disp_np(original_tensor[0])
-        if blurred_tensor.ndim == 4:
-            blur_np = to_disp_np(blurred_tensor[0])
-        else:
-            blur_np = to_disp_np(blurred_tensor)
+        inp_np = to_disp_np(image)  # Use original input image
+        blur_np = to_disp_np(blurred_tensor)
+        diff = np.abs(blur_np.astype(np.int16) - inp_np.astype(np.int16)).astype(np.uint8)
+        diff_show = diff.max(axis=2) if (diff.ndim == 3 and diff.shape[2] == 3) else diff
 
-        os.makedirs('debug_images/ext_cd_1', exist_ok=True)
+        os.makedirs('debug_images/test_dd_1', exist_ok=True)
         unique_id = str(uuid.uuid4())
-        plt.figure(figsize=(10, 5))
-        plt.subplot(1, 2, 1)
+        plt.figure(figsize=(15, 5))
+        plt.subplot(1, 3, 1)
         plt.title('Input Image')
         plt.imshow(inp_np)
         plt.axis('off')
-        plt.subplot(1, 2, 2)
-        plt.title('Defocus Blurred Image')
+        plt.subplot(1, 3, 2)
+        plt.title(f'Defocus Blurred (ks={eff_ks})')
         plt.imshow(blur_np)
         plt.axis('off')
+        plt.subplot(1, 3, 3)
+        plt.title('Absolute Difference')
+        plt.imshow(diff_show, cmap="gray")
+        plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/ext_cd_1/input_and_defocus_blur11_ks{kernel_size}_{unique_id}.png')
+        plt.savefig(f'debug_images/test_dd_1/defocus_blur_ks{eff_ks}_{unique_id}.png')
         plt.close()
         _defocus_blur_save_counter += 1
-    # --------------------------------------------------------
+        print(f"[DefocusBlur] Debug saved -> debug_images/ext_cd_1/defocus_blur_ks{eff_ks}_{unique_id}.png")
 
     return blurred_tensor
 

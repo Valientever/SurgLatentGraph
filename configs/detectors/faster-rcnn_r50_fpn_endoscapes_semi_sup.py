@@ -118,7 +118,7 @@ unlabeled_dataset = dict(
 
 train_dataloader = dict(
     _delete_=True,
-    batch_size=1,  #10
+    batch_size=10,  #10
     num_workers=5,
     persistent_workers=True,
     sampler=dict(
