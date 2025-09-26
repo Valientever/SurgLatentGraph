@@ -28,6 +28,7 @@ log_output/
 results_1/
 metrics/
 metrics_1/
+metrics_endoscapes/
 test/*ds.json
 test/*_ds.json
 *.json

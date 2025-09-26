@@ -27,20 +27,25 @@ import warnings
 warnings.filterwarnings('ignore')
 
 def create_custom_colormap():
-    """Create a custom colormap for significance visualization with gradient"""
+    """Create a custom colormap for significance visualization with red to green gradient"""
     from matplotlib.colors import LinearSegmentedColormap
     
-    # Create a gradient from white (non-significant) to dark green (highly significant)
+    # Create a smooth gradient from green (low p-values/significant) to red (high p-values/non-significant)
+    # This order matches p-value meaning: low p-value = significant = green, high p-value = non-significant = red
     colors = [
-        '#FFFFFF',  # White for highest p-values (non-significant)
-        '#E8F5E8',  # Very light green
-        '#C8E6C9',  # Light green
-        '#81C784',  # Medium green
+        '#2E7D32',  # Dark green for lowest p-values (highly significant) 
         '#4CAF50',  # Green
-        '#2E7D32'   # Dark green for lowest p-values (highly significant)
+        '#81C784',  # Medium green
+        '#C8E6C9',  # Light green
+        '#E8F5E8',  # Very light green
+        '#FFFFE0',  # Light yellow (neutral)
+        '#FFE4B5',  # Light orange/beige (transition)
+        '#FFA07A',  # Light red/salmon
+        '#FF6B6B',  # Medium red
+        '#DC143C'   # Dark red for highest p-values (non-significant)
     ]
     
-    return LinearSegmentedColormap.from_list('custom_green', colors, N=256)
+    return LinearSegmentedColormap.from_list('custom_green_red', colors, N=256)
 
 def create_significance_colormap():
     """Create settings for significance visualization with new color scheme"""
@@ -214,7 +219,7 @@ def create_individual_metric_heatmap(df, metric_name, output_path, alpha=0.05, d
         vmax=0.1,  # Focus on significance region like reference
         xticklabels=pvalue_matrix.columns,
         yticklabels=pvalue_matrix.index,
-        cbar_kws={'label': 'P-Values\n(Green=Significant, Light=Non-Significant)'},
+        cbar_kws={'label': 'P-Values\n(Red=Non-Significant, Green=Significant)'},
         linewidths=0,  # No border lines
         square=True,
         annot_kws={'size': 10, 'weight': 'normal', 'ha': 'center', 'va': 'center'}  # No bold text
@@ -232,7 +237,7 @@ def create_individual_metric_heatmap(df, metric_name, output_path, alpha=0.05, d
         metric_display = 'Class 3 Precision'
         
     plt.title(f'{metric_display} - Cross-Corruption P-Values\n'
-              f'(↑=Positive Effect, ↓=Negative Effect, N/A=Missing Data)', 
+              f'(↑=Positive Effect, ↓=Negative Effect, Red=Non-Significant, Green=Significant)', 
               fontsize=14, fontweight='normal', pad=20)  # No bold
     plt.xlabel('Training Corruption Type', fontsize=12, fontweight='normal')  # No bold
     plt.ylabel('Evaluation Dataset', fontsize=12, fontweight='normal')  # No bold

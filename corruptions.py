@@ -131,9 +131,10 @@ matplotlib.rcParams['font.family'] = 'DejaVu Sans'
 _motion_blur_debug_saved = False
 
 def reset_motion_blur_debug():
-    """Call this if you want to allow saving one more debug image later."""
-    global _motion_blur_debug_saved
+    """Call this if you want to allow saving more debug images later."""
+    global _motion_blur_debug_saved, _motion_blur_debug_counter
     _motion_blur_debug_saved = False
+    _motion_blur_debug_counter = 0
 
 @torch.no_grad()
 def apply_motion_blur(
@@ -141,7 +142,7 @@ def apply_motion_blur(
     kernel_size: int = 41,
     angle_deg: float = 0.0,
     debug: bool = True,
-    debug_dir: str = "debug_images/m_m_ext_1",
+    debug_dir: str = "debug_images/ext_cm_1",
 ):
     """
     Motion blur for PyTorch tensors.
@@ -257,10 +258,13 @@ def apply_motion_blur(
     # --------- restore original layout/rank ---------
     out_restored = restore_layout(out_nchw)
 
-    # --------- save ONE debug image per session ---------
+    # --------- save debug images (up to 3 per session) ---------
     if debug:
         global _motion_blur_debug_saved
-        if not _motion_blur_debug_saved:
+        if '_motion_blur_debug_counter' not in globals():
+            global _motion_blur_debug_counter
+            _motion_blur_debug_counter = 0
+        if _motion_blur_debug_counter < 3:
             os.makedirs(debug_dir, exist_ok=True)
 
             def to_disp_np(t):
@@ -298,10 +302,10 @@ def apply_motion_blur(
 
             fname = os.path.join(debug_dir, f"mblur_ks{eff_ks}_ang{int(angle_deg)}_{uuid.uuid4()}.png")
             plt.savefig(fname); plt.close()
-            _motion_blur_debug_saved = True
-            # print(f"[Mot/ionBlur] Debug saved ONCE -> {fname}")
+            _motion_blur_debug_counter += 1
+            print(f"[MotionBlur] Debug saved ({_motion_blur_debug_counter}/3) -> {fname}")
         else:
-            print("[MotionBlur] Debug already saved once; skipping.")
+            print(f"[MotionBlur] Debug limit reached (3/3 images saved); skipping.")
 
     return out_restored
 
@@ -388,7 +392,7 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
         else:
             blur_np = to_disp_np(blurred_tensor)
 
-        os.makedirs('debug_images/d_d_ext_1', exist_ok=True)
+        os.makedirs('debug_images/ext_cd_1', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10, 5))
         plt.subplot(1, 2, 1)
@@ -400,7 +404,7 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
         plt.imshow(blur_np)
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/d_d_ext_1/input_and_defocus_blur11_ks{kernel_size}_{unique_id}.png')
+        plt.savefig(f'debug_images/ext_cd_1/input_and_defocus_blur11_ks{kernel_size}_{unique_id}.png')
         plt.close()
         _defocus_blur_save_counter += 1
     # --------------------------------------------------------
@@ -507,7 +511,7 @@ def uneven_illumination(image, strength=50):
             out_np = to_disp_np(result_tensor)
 
         diff = np.abs(out_np.astype(np.int16) - inp_np.astype(np.int16)).astype(np.uint8)
-        debug_dir = 'debug_images/u_u_ext_1'
+        debug_dir = 'debug_images/ext_u_u_1'
         os.makedirs(debug_dir, exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(15, 5))
@@ -656,7 +660,7 @@ def add_smoke_effect(image, intensity=0.7):
             inp_np = inp_np.transpose(1,2,0)
         if out_np.ndim == 3 and out_np.shape[0] in [1,3]:
             out_np = out_np.transpose(1,2,0)
-        debug_dir = 'debug_images/s_s_ext_1'
+        debug_dir = 'debug_images/ext_c_s_1'
         os.makedirs(debug_dir, exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10,5))
@@ -706,7 +710,7 @@ def corrupt(image, corruption_type, strength=None):
     Apply the specified corruption type to the image.
     
     Args:
-        image: PyTorch tensor of shape (B, C, H, W) or (B, T, C, H, W)
+        image: PyTorch tensor of shape (B, C, H, W), (B, T, C, H, W), (C, H, W), or (H, W, C)
         corruption_type: String specifying which corruption to apply
         strength: Optional strength parameter for corruptions that support it
         
@@ -718,6 +722,31 @@ def corrupt(image, corruption_type, strength=None):
     if isinstance(image, np.ndarray):
         img_was_numpy = True
         image = torch.from_numpy(image)
+    
+    # Store original shape and format for restoration
+    original_shape = image.shape
+    original_device = image.device
+    
+    # Detect and normalize input format
+    # The corruption functions expect NCHW or NTCHW format
+    if image.dim() == 3:
+        if image.shape[2] == 3 or image.shape[2] == 1:
+            # Likely HWC format, convert to CHW and add batch dimension
+            image = image.permute(2, 0, 1).unsqueeze(0)  # HWC -> CHW -> NCHW
+            format_converted = True
+        else:
+            # Likely CHW format, add batch dimension
+            image = image.unsqueeze(0)  # CHW -> NCHW
+            format_converted = False
+    elif image.dim() == 4:
+        # Already NCHW format
+        format_converted = False
+    elif image.dim() == 5:
+        # Already NTCHW format
+        format_converted = False
+    else:
+        raise ValueError(f"Unsupported image dimensions: {image.shape}")
+    
     # Dispatch to the correct corruption function
     if corruption_type == 'gaussian_noise':
         out = add_gaussian_noise(image)
@@ -738,6 +767,16 @@ def corrupt(image, corruption_type, strength=None):
         out = image
     else:
         raise ValueError(f"Invalid corruption type '{corruption_type}'. Choose from: 'gaussian_noise', 'motion_blur', 'defocus_blur', 'uneven_illumination', 'smoke_effect', 'random_corruptions', 'none'.")
+    
+    # Restore original format if we converted it
+    if original_shape != out.shape: 
+        if len(original_shape) == 3 and format_converted:
+            # Convert back from NCHW to original HWC
+            out = out.squeeze(0).permute(1, 2, 0)  # NCHW -> CHW -> HWC
+        elif len(original_shape) == 3 and not format_converted:
+            # Remove batch dimension
+            out = out.squeeze(0)  # NCHW -> CHW
+    
     # Convert back to numpy if original input was numpy
     if img_was_numpy:
         out = out.detach().cpu().numpy()

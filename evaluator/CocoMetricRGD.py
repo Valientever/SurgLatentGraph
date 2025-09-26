@@ -1,26 +1,96 @@
-from mmdet.registry import METRICS
-from mmdet.evaluation.metrics import CocoMetric
-from mmdet.structures.bbox import scale_boxes
-from mmengine.structures import BaseDataElement
-from mmengine.logging import MMLogger
-from typing import Dict, Sequence
-import torchmetrics.functional as MF
-from torchmetrics.functional import multiscale_structural_similarity_index_measure as ms_ssim, structural_similarity_index_measure as ssim
-import torch
-from torch import Tensor
-import torchvision.transforms.functional as TF
-from torchmetrics import AveragePrecision as AP, Precision, Recall, F1Score
+# Standard library imports
+from typing import Dict, Sequence, List
 import os
 import io
-import cv2
 import csv
 import numpy as np
-import networkx as nx
-import matplotlib.pyplot as plt
-from matplotlib import font_manager
-from matplotlib import rc
-from typing import List
-from ipdb import set_trace
+
+# Core PyTorch imports - these should be available in your Docker setup
+try:
+    import torch
+    from torch import Tensor
+    import torchvision.transforms.functional as TF
+except ImportError as e:
+    print(f"PyTorch import error: {e}")
+    print("Make sure you're running inside the Docker container with PyTorch installed")
+    raise
+
+# MMDetection imports
+try:
+    from mmdet.registry import METRICS
+    from mmdet.evaluation.metrics import CocoMetric  
+    from mmdet.structures.bbox import scale_boxes
+except ImportError as e:
+    print(f"MMDetection import error: {e}")
+    print("Make sure you're running inside the Docker container with mmdetection installed")
+    raise
+
+# MMEngine imports
+try:
+    from mmengine.structures import BaseDataElement
+    from mmengine.logging import MMLogger
+except ImportError as e:
+    print(f"MMEngine import error: {e}")
+    print("Make sure you're running inside the Docker container with mmengine installed")
+    raise
+
+# TorchMetrics imports with version compatibility
+try:
+    import torchmetrics.functional as MF
+    from torchmetrics import AveragePrecision as AP, Precision, Recall, F1Score
+    
+    # Try to import SSIM - handle different torchmetrics versions
+    try:
+        from torchmetrics.functional import structural_similarity_index_measure as ssim
+    except ImportError:
+        try:
+            from torchmetrics.functional.image import structural_similarity_index_measure as ssim
+        except ImportError:
+            print("Warning: SSIM not found in torchmetrics")
+            def ssim(pred, target, **kwargs):
+                return torch.tensor(0.0)
+    
+    # Multiscale SSIM is optional
+    try:
+        from torchmetrics.functional import multiscale_structural_similarity_index_measure as ms_ssim
+    except ImportError:
+        ms_ssim = None
+        
+except ImportError as e:
+    print(f"TorchMetrics import error: {e}")
+    print("Make sure torchmetrics is installed in your Docker environment")
+    raise
+
+# OpenCV import
+try:
+    import cv2
+except ImportError as e:
+    print(f"OpenCV import error: {e}")
+    print("Make sure opencv-python is installed in your Docker environment")
+    raise
+
+# NetworkX import  
+try:
+    import networkx as nx
+except ImportError as e:
+    print(f"NetworkX import error: {e}")
+    print("Make sure networkx is installed in your Docker environment")
+    raise
+
+# Matplotlib imports
+try:
+    import matplotlib.pyplot as plt
+    from matplotlib import font_manager, rc
+except ImportError as e:
+    print(f"Matplotlib import error: {e}")
+    print("Make sure matplotlib is installed in your Docker environment")
+    raise
+
+# Debug import with fallback
+try:
+    from ipdb import set_trace
+except ImportError:
+    from pdb import set_trace
 
 train_corruption = os.environ.get('TRAIN_CORRUPTION', 'none')
 print(f"Using train corruption type: {train_corruption}")
@@ -35,7 +105,7 @@ class CocoMetricRGD(CocoMetric):
     def __init__(self, data_root: str, data_prefix: str, use_pred_boxes_recon: bool,
             num_classes: int, additional_metrics: List = [], clip_eval: bool = False,
             pred_per_frame: bool = False, save_lg: bool = False, num_thresholds: int = 10,
-            task_type: str = 'multilabel', agg: str = 'frame', ds_per_class: bool = True,
+            task_type: str = 'multilabel', agg: str = 'per_video', ds_per_class: bool = True,
             save_reconstructions: bool = False, **kwargs):
         #agg options: frame, per_video, per_class
         # task_type options: multilabel, multiclass, multitask_multilabel, multitask_multiclass
@@ -265,7 +335,7 @@ class CocoMetricRGD(CocoMetric):
 
             else:
                 if self.task_type == 'multilabel':
-                    set_trace()
+                    # set_trace()
                     torch_ap = AP(task='multilabel', num_labels=self.num_classes, average='none')
                     ds_preds = torch.stack([p['ds'] for p in preds]).sigmoid()
                     ds_gt = torch.stack([Tensor(g['ds']).round() for g in gts]).long()
@@ -389,7 +459,7 @@ class CocoMetricRGD(CocoMetric):
 
                     else:
                         print(f"Line 277 from CocoMetricRGD is being called")
-                        set_trace()
+                        # set_trace()
                         ds_ap = torch_ap(ds_preds, ds_gt)
 
                         # log overall
