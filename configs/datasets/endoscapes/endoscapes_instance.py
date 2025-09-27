@@ -16,8 +16,8 @@ print(f"Using test corruption type: {test_corruption}")
 
 # Modify dataset related settings
 
-data_root='data/mmdet_datasets/endoscapes'
-# data_root = '/workspace/data/Cholec80_CVS_test/'
+# data_root='data/mmdet_datasets/endoscapes'
+data_root = '/workspace/data/Cholec80_CVS_test/'
 # data_root = '/workspace/data/Cholec80_CVS/'
 metainfo = {
     'classes': ('cystic_plate', 'calot_triangle', 'cystic_artery', 'cystic_duct',

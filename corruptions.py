@@ -471,7 +471,7 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
         diff = np.abs(blur_np.astype(np.int16) - inp_np.astype(np.int16)).astype(np.uint8)
         diff_show = diff.max(axis=2) if (diff.ndim == 3 and diff.shape[2] == 3) else diff
 
-        os.makedirs('debug_images/test_dd_1', exist_ok=True)
+        os.makedirs('debug_images/val_dd_1', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(15, 5))
         plt.subplot(1, 3, 1)
@@ -487,10 +487,10 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
         plt.imshow(diff_show, cmap="gray")
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/test_dd_1/defocus_blur_ks{eff_ks}_{unique_id}.png')
+        plt.savefig(f'debug_images/val_dd_1/defocus_blur_ks{eff_ks}_{unique_id}.png')
         plt.close()
         _defocus_blur_save_counter += 1
-        print(f"[DefocusBlur] Debug saved -> debug_images/ext_cd_1/defocus_blur_ks{eff_ks}_{unique_id}.png")
+        print(f"[DefocusBlur] Debug saved -> debug_images/val_dd_1/defocus_blur_ks{eff_ks}_{unique_id}.png")
 
     return blurred_tensor
 
