@@ -495,9 +495,134 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
     return blurred_tensor
 
 def uneven_illumination(image, strength=50):
-    # Stop immediately if image is empty
+    """
+    Apply uneven illumination corruption to an image tensor.
+    Accepts:
+      - 3D:  (C,H,W) or (H,W,C)
+      - 4D:  (N,C,H,W) or (N,H,W,C)
+      - 5D:  (B,T,C,H,W) or (B,T,H,W,C)
+    Returns a tensor with the SAME rank and channel/layout as the input.
+    """
+    # Input validation - same as other corruption functions
     if any(dim == 0 for dim in image.shape):
-        raise ValueError(f"uneven_illumination: Received empty image with shape {image.shape} and dtype {image.dtype}. Stopping.")
+        raise ValueError(f"uneven_illumination: empty image {tuple(image.shape)} dtype={image.dtype}")
+    
+    print(f"Applying uneven illumination with strength {strength} to image of shape {image.shape}")
+    
+    device, orig_dtype = image.device, image.dtype
+    orig_shape = tuple(image.shape)
+    dim = image.dim()
+    
+    # Layout normalization similar to motion blur and defocus blur
+    def _to_nchw(img: torch.Tensor):
+        d = img.dim()
+        if d == 3:
+            # (C,H,W) or (H,W,C)
+            if img.shape[0] in (1, 3):  # CHW
+                nchw = img.unsqueeze(0)  # N=1
+                def restore(x): return x.squeeze(0)
+                return nchw, restore, ('CHW',)
+            elif img.shape[-1] in (1, 3):  # HWC
+                nchw = img.permute(2, 0, 1).unsqueeze(0)
+                def restore(x): return x.squeeze(0).permute(1, 2, 0)
+                return nchw, restore, ('HWC',)
+            else:
+                raise ValueError(f"3D tensor must be CHW or HWC, got {tuple(img.shape)}")
+        elif d == 4:
+            # (N,C,H,W) or (N,H,W,C)
+            if img.shape[1] in (1, 3):  # NCHW
+                def restore(x): return x
+                return img, restore, ('NCHW',)
+            elif img.shape[-1] in (1, 3):  # NHWC
+                nchw = img.permute(0, 3, 1, 2)
+                def restore(x): return x.permute(0, 2, 3, 1)
+                return nchw, restore, ('NHWC',)
+            else:
+                raise ValueError(f"4D tensor must be NCHW or NHWC, got {tuple(img.shape)}")
+        elif d == 5:
+            # (B,T,C,H,W) or (B,T,H,W,C)
+            if img.shape[2] in (1, 3):  # BTCHW
+                B, T, C, H, W = img.shape
+                nchw = img.view(B*T, C, H, W)
+                def restore(x): return x.view(B, T, C, H, W)
+                return nchw, restore, ('BTCHW', (B, T, C, H, W))
+            elif img.shape[-1] in (1, 3):  # BTHWC
+                B, T, H, W, C = img.shape
+                nchw = img.permute(0, 1, 4, 2, 3).contiguous().view(B*T, C, H, W)
+                def restore(x): return x.view(B, T, C, H, W).permute(0, 1, 3, 4, 2)
+                return nchw, restore, ('BTHWC', (B, T, H, W, C))
+            else:
+                raise ValueError(f"5D tensor must be BTCHW or BTHWC, got {tuple(img.shape)}")
+        else:
+            raise ValueError(f"Unsupported rank {d}; expected 3/4/5.")
+
+    nchw, restore_layout, layout_info = _to_nchw(image)
+    N, C, H, W = nchw.shape
+    
+    print(f"[UnevenIllumination] orig={orig_shape}, layout={layout_info}, NHWC={(N,H,W,C)}, strength={strength}")
+
+    original_tensor = nchw.clone()
+
+    # Convert to float for processing
+    if orig_dtype == torch.uint8:
+        work_tensor = nchw.float() / 255.0
+    else:
+        work_tensor = nchw.float().clamp(0, 1)
+
+    # Convert to (N, H, W, C) format for processing
+    try:
+        image_np = work_tensor.permute(0, 2, 3, 1).cpu().numpy().astype(np.float32)
+        result_list = []
+        
+        # Create more aggressive illumination gradients
+        # Use exponential/power functions for stronger effects
+        strength_normalized = min(strength / 100.0, 0.95)  # Allow up to 95% effect
+        
+        for i in range(N):
+            frame = image_np[i]
+            h_i, w_i, c_i = frame.shape
+            
+            # Create multiple gradient patterns for stronger effect
+            if strength_normalized < 0.3:
+                # Mild: Linear gradient
+                min_intensity = 1.0 - strength_normalized
+                gradient = np.linspace(min_intensity, 1.0, w_i, dtype=np.float32)
+            elif strength_normalized < 0.6:
+                # Medium: Quadratic gradient for more dramatic falloff
+                x = np.linspace(0, 1, w_i)
+                min_intensity = 0.1  # More aggressive minimum
+                gradient = min_intensity + (1.0 - min_intensity) * (x ** 2)
+            else:
+                # Strong: Exponential gradient for very dramatic effect
+                x = np.linspace(0, 1, w_i)
+                min_intensity = 0.05  # Very dark on one side
+                # Exponential curve: dark -> bright
+                gradient = min_intensity + (1.0 - min_intensity) * (x ** 3)
+            
+            # Apply gradient across width and broadcast to all pixels
+            gradient_2d = np.tile(gradient, (h_i, 1)).reshape(h_i, w_i, 1)
+            
+            # Apply illumination with stronger effect
+            illuminated = frame * gradient_2d
+            illuminated = np.clip(illuminated, 0, 1)
+            result_list.append(illuminated)
+        
+        result_np = np.stack(result_list, axis=0)
+        result_nchw = torch.from_numpy(result_np).permute(0, 3, 1, 2).to(device)
+        
+    except Exception as e:
+        print(f"[UnevenIllumination] Processing error: {e}, using original image")
+        result_nchw = work_tensor
+    
+    # Restore original dtype
+    if orig_dtype == torch.uint8:
+        result_nchw = torch.clamp(result_nchw * 255.0, 0, 255).to(torch.uint8)
+    else:
+        result_nchw = torch.clamp(result_nchw, 0, 1).to(orig_dtype)
+
+    # Restore original layout/rank
+    result_tensor = restore_layout(result_nchw)
+    # --- Plot and save debug image (only once per session) ---
     import matplotlib
     matplotlib.rcParams['font.family'] = 'DejaVu Sans'
     import matplotlib.pyplot as plt
@@ -505,97 +630,36 @@ def uneven_illumination(image, strength=50):
     global _uneven_illumination_save_counter
     if '_uneven_illumination_save_counter' not in globals():
         _uneven_illumination_save_counter = 0
-    # print("Uneven_illumination is added.")
-    is_batched = (image.dim() == 5)
-    added_batch = False
-    orig_dtype = image.dtype
-    # Always work in float32 [0,1] for processing
-    if orig_dtype == torch.uint8:
-        image = image.float() / 255.0
-    if is_batched:
-        b, t, c, h, w = image.shape
-        image = image.view(-1, c, h, w)
-    elif image.dim() == 3:
-        image = image.unsqueeze(0)
-        added_batch = True
-        c, h, w = image.shape[1:]
-        b, t = 1, 1
-    else:
-        c, h, w = image.shape[1:]
-        b, t = image.shape[0], 1
-
-    original_tensor = image.clone()
-    image_np = image.permute(0, 2, 3, 1).cpu().numpy().astype(np.float32)
-    N = image_np.shape[0]
-    result_list = []
-    
-    # Create more aggressive illumination gradients
-    # Use exponential/power functions for stronger effects
-    strength_normalized = min(strength / 100.0, 0.95)  # Allow up to 95% effect
-    
-    for i in range(N):
-        frame = image_np[i]
-        h_i, w_i, c_i = frame.shape
-        
-        # Create multiple gradient patterns for stronger effect
-        if strength_normalized < 0.3:
-            # Mild: Linear gradient
-            min_intensity = 1.0 - strength_normalized
-            gradient = np.linspace(min_intensity, 1.0, w_i, dtype=np.float32)
-        elif strength_normalized < 0.6:
-            # Medium: Quadratic gradient for more dramatic falloff
-            x = np.linspace(0, 1, w_i)
-            min_intensity = 0.1  # More aggressive minimum
-            gradient = min_intensity + (1.0 - min_intensity) * (x ** 2)
-        else:
-            # Strong: Exponential gradient for very dramatic effect
-            x = np.linspace(0, 1, w_i)
-            min_intensity = 0.05  # Very dark on one side
-            # Exponential curve: dark -> bright
-            gradient = min_intensity + (1.0 - min_intensity) * (x ** 3)
-        
-        # Apply gradient across width and broadcast to all pixels
-        gradient_2d = np.tile(gradient, (h_i, 1)).reshape(h_i, w_i, 1)
-        
-        # Apply illumination with stronger effect
-        illuminated = frame * gradient_2d
-        illuminated = np.clip(illuminated, 0, 1)
-        result_list.append(illuminated)
-        
-    result_np = np.stack(result_list, axis=0)
-    result_tensor = torch.from_numpy(result_np).permute(0, 3, 1, 2).to(image.device)
-    # Convert back to original dtype if needed
-    if orig_dtype == torch.uint8:
-        result_tensor = torch.clamp(result_tensor * 255.0, 0, 255).to(torch.uint8)
-    else:
-        result_tensor = torch.clamp(result_tensor, 0, 1)
-    if is_batched:
-        result_tensor = result_tensor.view(b, t, c, h, w)
-    elif added_batch:
-        result_tensor = result_tensor.squeeze(0)
-    # --- Plot and save debug image (only once per session) ---
-    if _uneven_illumination_save_counter < 1:
+    if _uneven_illumination_save_counter < 3:
         def to_disp_np(t):
             arr = t.detach().cpu().numpy()
-            if arr.ndim == 3 and arr.shape[0] in (1, 3):
+            # Handle different tensor layouts similar to motion blur
+            if arr.ndim == 5:  # (B,T,C,H,W) or (B,T,H,W,C)
+                if arr.shape[2] in (1,3):     # BTCHW
+                    arr = arr[0, 0]            # (C,H,W)
+                else:                       # BTHWC
+                    arr = arr[0, 0]            # (H,W,C)
+            if arr.ndim == 4:  # (N,C,H,W) or (N,H,W,C)
+                arr = arr[0]
+            if arr.ndim == 3 and arr.shape[0] in (1, 3):  # (C,H,W) -> (H,W,C)
                 arr = arr.transpose(1, 2, 0)
             if arr.ndim == 2:
                 arr = np.expand_dims(arr, axis=-1)
             if arr.ndim == 3 and arr.shape[2] == 1:
                 arr = arr.squeeze(-1)
-            # Always scale to [0,255] for display
             if arr.dtype != np.uint8:
-                arr = np.clip(arr * 255.0, 0, 255).astype(np.uint8)
+                mx = np.max(arr) if arr.size else 1.0
+                if mx <= 1.0:
+                    arr = arr * 255.0
+                arr = np.clip(arr, 0, 255).astype(np.uint8)
             return arr
-        inp_np = to_disp_np(original_tensor[0])
-        if result_tensor.ndim == 4:
-            out_np = to_disp_np(result_tensor[0])
-        else:
-            out_np = to_disp_np(result_tensor)
 
+        inp_np = to_disp_np(image)  # Use original input image
+        out_np = to_disp_np(result_tensor)
         diff = np.abs(out_np.astype(np.int16) - inp_np.astype(np.int16)).astype(np.uint8)
-        debug_dir = 'debug_images/ext_u_u_1'
-        os.makedirs(debug_dir, exist_ok=True)
+        diff_show = diff.max(axis=2) if (diff.ndim == 3 and diff.shape[2] == 3) else diff
+
+        os.makedirs('debug_images/test_u_1', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(15, 5))
         plt.subplot(1, 3, 1)
@@ -603,19 +667,19 @@ def uneven_illumination(image, strength=50):
         plt.imshow(inp_np)
         plt.axis('off')
         plt.subplot(1, 3, 2)
-        plt.title('Uneven Illuminated Image')
+        plt.title(f'Uneven Illumination (s={strength})')
         plt.imshow(out_np)
         plt.axis('off')
         plt.subplot(1, 3, 3)
         plt.title('Absolute Difference')
-        # Show diff as color image (no grayscale)
-        plt.imshow(diff)
+        plt.imshow(diff_show, cmap="gray")
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'{debug_dir}/input_output_diff_u_i_s{strength}_{unique_id}.png')
+        plt.savefig(f'debug_images/test_u_1/uneven_illum_s{strength}_{unique_id}.png')
         plt.close()
         _uneven_illumination_save_counter += 1
-    # --------------------------------------------------------
+        print(f"[UnevenIllumination] Debug saved -> debug_images/test_u_1/uneven_illum_s{strength}_{unique_id}.png")
+
     return result_tensor
 
 # Function to generate Perlin noise for corruption
@@ -650,6 +714,15 @@ def generate_perlin_noise(height, width, scale=10, intensity=0.5):
 
 # Function to add realistic corruption (smoke effect)
 def add_smoke_effect(image, intensity=0.7):
+    """
+    Apply smoke effect corruption to an image tensor.
+    Accepts:
+      - 3D:  (C,H,W) or (H,W,C)
+      - 4D:  (N,C,H,W) or (N,H,W,C)
+      - 5D:  (B,T,C,H,W) or (B,T,H,W,C)
+    Returns a tensor with the SAME rank and channel/layout as the input.
+    """
+    # Input validation - same as other corruption functions
     if any(dim == 0 for dim in image.shape):
         print(f"add_smoke_effect: Received empty image with shape {image.shape} and dtype {image.dtype}. Stopping and returning None.")
         return None
@@ -743,7 +816,7 @@ def add_smoke_effect(image, intensity=0.7):
             inp_np = inp_np.transpose(1,2,0)
         if out_np.ndim == 3 and out_np.shape[0] in [1,3]:
             out_np = out_np.transpose(1,2,0)
-        debug_dir = 'debug_images/ext_c_s_1'
+        debug_dir = 'debug_images/s_s_ext_1'
         os.makedirs(debug_dir, exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10,5))

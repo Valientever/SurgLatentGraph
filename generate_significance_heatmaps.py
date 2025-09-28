@@ -65,7 +65,7 @@ def parse_args():
         description="Generate significance heatmaps for SurgLatentGraph corruption study"
     )
     parser.add_argument('-i', '--input', 
-                       default='metrics/statistical_results.csv',
+                       default='metrics_endoscapes/statistical_results.csv',
                        help='Path to statistical_results.csv file')
     parser.add_argument('-o', '--output-dir', 
                        default='metrics/heatmaps_8',
