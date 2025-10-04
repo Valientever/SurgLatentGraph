@@ -131,8 +131,8 @@ matplotlib.rcParams['font.family'] = 'DejaVu Sans'
 _motion_blur_debug_saved = False
 
 def reset_motion_blur_debug():
-    """Call this if you want to allow saving more debug images later."""
-    global _motion_blur_debug_saved, _motion_blur_debug_counter
+    """Call this if you want to allow saving one more debug image later."""
+    global _motion_blur_debug_saved
     _motion_blur_debug_saved = False
     _motion_blur_debug_counter = 0
 
@@ -565,7 +565,7 @@ def uneven_illumination(image, strength=50):
 
     # Convert to float for processing
     if orig_dtype == torch.uint8:
-        work_tensor = nchw.float() / 255.0
+        work_tensor = nchw.float() / 255.0 
     else:
         work_tensor = nchw.float().clamp(0, 1)
 
@@ -647,6 +647,7 @@ def uneven_illumination(image, strength=50):
                 arr = np.expand_dims(arr, axis=-1)
             if arr.ndim == 3 and arr.shape[2] == 1:
                 arr = arr.squeeze(-1)
+            # Always scale to [0,255] for display
             if arr.dtype != np.uint8:
                 mx = np.max(arr) if arr.size else 1.0
                 if mx <= 1.0:
