@@ -34,3 +34,6 @@ test/*_ds.json
 *.json
 *.csv
 metrics*
+debug_images24_10/
+result_2410/
+results_2/
