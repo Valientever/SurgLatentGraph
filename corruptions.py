@@ -16,7 +16,7 @@ import uuid
 try:
     import noise
     NOISE_MODULE_AVAILABLE = True
-    print("Noise module available for Perlin noise corruptions.")
+    # print("Noise module available for Perlin noise corruptions.")
 except ImportError:
     NOISE_MODULE_AVAILABLE = False
     print("Warning: 'noise' module not found, Perlin noise corruptions won't be available.")
@@ -34,9 +34,9 @@ except ImportError:
         print("Continuing with limited functionality.")
 
 train_corruption = os.environ.get('TRAIN_CORRUPTION', 'none')
-print(f"Using corruption type: {train_corruption}")
+# print(f"Using corruption type: {train_corruption}")
 test_corruption = os.environ.get('TEST_CORRUPTION', 'none')
-print(f"Using test corruption type: {test_corruption}")
+# print(f"Using test corruption type: {test_corruption}")
 
 # Define the device (GPU if available, otherwise CPU)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -45,12 +45,12 @@ def add_gaussian_noise(image, mean=0, std=0.5):
     # Stop immediately if image is empty
     if any(dim == 0 for dim in image.shape):
         raise ValueError(f"add_gaussian_noise: Received empty image with shape {image.shape} and dtype {image.dtype}. Stopping.")
-    else: 
-        print("Image shape and dtype OK for Gaussian noise addition.")
+    # else: 
+        # print("Image shape and dtype OK for Gaussian noise addition.")
     """
     Adds Gaussian noise to a PyTorch image tensor without changing its shape or type.
     """
-    print(f"ADDING GAUSSIAN NOISE WITH MEAN={mean}, STD={std} TO IMAGE OF SHAPE {image.shape}")
+    # print(f"ADDING GAUSSIAN NOISE WITH MEAN={mean}, STD={std} TO IMAGE OF SHAPE {image.shape}")
     # print(f'Using g_n {test_corruption}')
 
     matplotlib.rcParams['font.family'] = 'DejaVu Sans'
@@ -73,10 +73,10 @@ def add_gaussian_noise(image, mean=0, std=0.5):
 
     if image.dtype == torch.uint8:
         noisy_image = torch.clamp(noisy_image, 0, 255).to(torch.uint8)
-        print(f"Clamped noisy image to [0, 255] and converted to uint8.")
+        # print(f"Clamped noisy image to [0, 255] and converted to uint8.")
     else:
         noisy_image = torch.clamp(noisy_image, 0, 1).to(image.dtype)
-        print(f"Clamped noisy image to [0, 1] and converted to original dtype {image.dtype}.")
+        # print(f"Clamped noisy image to [0, 1] and converted to original dtype {image.dtype}.")
 
     # Debug visualization (save only once)
     if _gaussian_noise_save_counter < 1:
@@ -101,7 +101,7 @@ def add_gaussian_noise(image, mean=0, std=0.5):
         orig_np = to_display_format(original_image)
         noisy_np = to_display_format(noisy_image)
         
-        debug_dir = 'debug_images/g_g__ext_1'
+        debug_dir = 'debug_images24_10/g_g_1'
         os.makedirs(debug_dir, exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10,5))
@@ -142,7 +142,7 @@ def apply_motion_blur(
     kernel_size: int = 41,
     angle_deg: float = 0.0,
     debug: bool = True,
-    debug_dir: str = "debug_images/ext_cm_1",
+    debug_dir: str = "debug_images24_10/m_m_1",
 ):
     """
     Motion blur for PyTorch tensors.
@@ -303,9 +303,9 @@ def apply_motion_blur(
             fname = os.path.join(debug_dir, f"mblur_ks{eff_ks}_ang{int(angle_deg)}_{uuid.uuid4()}.png")
             plt.savefig(fname); plt.close()
             _motion_blur_debug_counter += 1
-            print(f"[MotionBlur] Debug saved ({_motion_blur_debug_counter}/3) -> {fname}")
-        else:
-            print(f"[MotionBlur] Debug limit reached (3/3 images saved); skipping.")
+            # print(f"[MotionBlur] Debug saved ({_motion_blur_debug_counter}/3) -> {fname}")
+        # else:
+            # print(f"[MotionBlur] Debug limit reached (3/3 images saved); skipping.")
 
     return out_restored
 
@@ -322,7 +322,7 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
     if any(dim == 0 for dim in image.shape):
         raise ValueError(f"apply_defocus_blur: empty image {tuple(image.shape)} dtype={image.dtype}")
     
-    print(f"Applying defocus blur with kernel size {kernel_size} to image of shape {image.shape}")
+    # print(f"Applying defocus blur with kernel size {kernel_size} to image of shape {image.shape}")
     
     device, orig_dtype = image.device, image.dtype
     orig_shape = tuple(image.shape)
@@ -381,8 +381,8 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
     if eff_ks % 2 == 0:
         eff_ks += 1
     
-    print(f"[DefocusBlur] orig={orig_shape}, layout={layout_info}, NHWC={(N,H,W,C)}, "
-          f"requested_ks={ks_req}, kmax={kmax}, eff_ks={eff_ks}")
+    # print(f"[DefocusBlur] orig={orig_shape}, layout={layout_info}, NHWC={(N,H,W,C)}, "
+        #   f"requested_ks={ks_req}, kmax={kmax}, eff_ks={eff_ks}")
 
     original_tensor = nchw.clone()
 
@@ -413,7 +413,7 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
                 blurred = np.stack([blurred]*3, axis=-1)
             blurred_np_bgr.append(blurred)
         except cv2.error as e:
-            print(f"[DefocusBlur] OpenCV error with kernel size {eff_ks}: {e}")
+            # print(f"[DefocusBlur] OpenCV error with kernel size {eff_ks}: {e}")
             # Fallback to original image if blur fails
             blurred_np_bgr.append(img)
     
@@ -471,7 +471,7 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
         diff = np.abs(blur_np.astype(np.int16) - inp_np.astype(np.int16)).astype(np.uint8)
         diff_show = diff.max(axis=2) if (diff.ndim == 3 and diff.shape[2] == 3) else diff
 
-        os.makedirs('debug_images/val_dd_1', exist_ok=True)
+        os.makedirs('debug_images24_10/dd_2', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(15, 5))
         plt.subplot(1, 3, 1)
@@ -487,10 +487,10 @@ def apply_defocus_blur(image, kernel_size=21): # change kernel size with odd num
         plt.imshow(diff_show, cmap="gray")
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/val_dd_1/defocus_blur_ks{eff_ks}_{unique_id}.png')
+        plt.savefig(f'debug_images24_10/dd_2/defocus_blur_ks{eff_ks}_{unique_id}.png')
         plt.close()
         _defocus_blur_save_counter += 1
-        print(f"[DefocusBlur] Debug saved -> debug_images/val_dd_1/defocus_blur_ks{eff_ks}_{unique_id}.png")
+        # print(f"[DefocusBlur] Debug saved -> debug_images24_10/dd_2/defocus_blur_ks{eff_ks}_{unique_id}.png")
 
     return blurred_tensor
 
@@ -507,7 +507,7 @@ def uneven_illumination(image, strength=50):
     if any(dim == 0 for dim in image.shape):
         raise ValueError(f"uneven_illumination: empty image {tuple(image.shape)} dtype={image.dtype}")
     
-    print(f"Applying uneven illumination with strength {strength} to image of shape {image.shape}")
+    # print(f"Applying uneven illumination with strength {strength} to image of shape {image.shape}")
     
     device, orig_dtype = image.device, image.dtype
     orig_shape = tuple(image.shape)
@@ -559,7 +559,7 @@ def uneven_illumination(image, strength=50):
     nchw, restore_layout, layout_info = _to_nchw(image)
     N, C, H, W = nchw.shape
     
-    print(f"[UnevenIllumination] orig={orig_shape}, layout={layout_info}, NHWC={(N,H,W,C)}, strength={strength}")
+    # print(f"[UnevenIllumination] orig={orig_shape}, layout={layout_info}, NHWC={(N,H,W,C)}, strength={strength}")
 
     original_tensor = nchw.clone()
 
@@ -582,36 +582,25 @@ def uneven_illumination(image, strength=50):
             frame = image_np[i]
             h_i, w_i, c_i = frame.shape
             
-            # Create multiple gradient patterns for stronger effect
-            if strength_normalized < 0.3:
-                # Mild: Linear gradient
-                min_intensity = 1.0 - strength_normalized
-                gradient = np.linspace(min_intensity, 1.0, w_i, dtype=np.float32)
-            elif strength_normalized < 0.6:
-                # Medium: Quadratic gradient for more dramatic falloff
-                x = np.linspace(0, 1, w_i)
-                min_intensity = 0.1  # More aggressive minimum
-                gradient = min_intensity + (1.0 - min_intensity) * (x ** 2)
-            else:
-                # Strong: Exponential gradient for very dramatic effect
-                x = np.linspace(0, 1, w_i)
-                min_intensity = 0.05  # Very dark on one side
-                # Exponential curve: dark -> bright
-                gradient = min_intensity + (1.0 - min_intensity) * (x ** 3)
-            
-            # Apply gradient across width and broadcast to all pixels
-            gradient_2d = np.tile(gradient, (h_i, 1)).reshape(h_i, w_i, 1)
+        # Create simple linear gradient matching your provided function
+        # Convert strength (0-100) to the range used in your function (0-1)
+        strength_factor = min(strength / 100.0, 1.0)
+        
+        # Create horizontal gradient from (1 - strength_factor) to 1
+        # This matches your function: np.linspace(1 - strength, 1, w_i)
+        gradient = np.linspace(1.0 - strength_factor, 1.0, w_i, dtype=np.float32)            # Apply gradient across width and broadcast to all pixels
+        gradient_2d = np.tile(gradient, (h_i, 1)).reshape(h_i, w_i, 1)
             
             # Apply illumination with stronger effect
-            illuminated = frame * gradient_2d
-            illuminated = np.clip(illuminated, 0, 1)
-            result_list.append(illuminated)
+        illuminated = frame * gradient_2d
+        illuminated = np.clip(illuminated, 0, 1)
+        result_list.append(illuminated)
         
         result_np = np.stack(result_list, axis=0)
         result_nchw = torch.from_numpy(result_np).permute(0, 3, 1, 2).to(device)
         
     except Exception as e:
-        print(f"[UnevenIllumination] Processing error: {e}, using original image")
+        # print(f"[UnevenIllumination] Processing error: {e}, using original image")
         result_nchw = work_tensor
     
     # Restore original dtype
@@ -660,7 +649,7 @@ def uneven_illumination(image, strength=50):
         diff = np.abs(out_np.astype(np.int16) - inp_np.astype(np.int16)).astype(np.uint8)
         diff_show = diff.max(axis=2) if (diff.ndim == 3 and diff.shape[2] == 3) else diff
 
-        os.makedirs('debug_images/test_u_1', exist_ok=True)
+        os.makedirs('debug_images24_10/u_u_1', exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(15, 5))
         plt.subplot(1, 3, 1)
@@ -676,10 +665,10 @@ def uneven_illumination(image, strength=50):
         plt.imshow(diff_show, cmap="gray")
         plt.axis('off')
         plt.tight_layout()
-        plt.savefig(f'debug_images/test_u_1/uneven_illum_s{strength}_{unique_id}.png')
+        plt.savefig(f'debug_images24_10/u_u_1/uneven_illum_s{strength}_{unique_id}.png')
         plt.close()
         _uneven_illumination_save_counter += 1
-        print(f"[UnevenIllumination] Debug saved -> debug_images/test_u_1/uneven_illum_s{strength}_{unique_id}.png")
+        # print(f"[UnevenIllumination] Debug saved -> debug_images/test_u_1/uneven_illum_s{strength}_{unique_id}.png")
 
     return result_tensor
 
@@ -697,7 +686,7 @@ def generate_perlin_noise(height, width, scale=10, intensity=0.5):
     
     if not noise_available:
         # Fallback to simple random noise if noise module is not available
-        print("Warning: Using random noise instead of Perlin noise (noise module not available)")
+        # print("Warning: Using random noise instead of Perlin noise (noise module not available)")
         random_noise = np.random.rand(height, width).astype(np.float32)
         random_noise = random_noise * intensity
         return random_noise
@@ -725,7 +714,7 @@ def add_smoke_effect(image, intensity=0.7):
     """
     # Input validation - same as other corruption functions
     if any(dim == 0 for dim in image.shape):
-        print(f"add_smoke_effect: Received empty image with shape {image.shape} and dtype {image.dtype}. Stopping and returning None.")
+        # print(f"add_smoke_effect: Received empty image with shape {image.shape} and dtype {image.dtype}. Stopping and returning None.")
         return None
     if not isinstance(image, torch.Tensor):
         raise TypeError("Input image must be a PyTorch tensor")
@@ -757,7 +746,7 @@ def add_smoke_effect(image, intensity=0.7):
     image_np = image_f32.permute(0, 2, 3, 1).cpu().numpy()
     b, h, w, c = image_np.shape
     if min(h, w, c) <= 0:
-        print(f"Smoke effect received invalid image shape: {image_np.shape}. Stopping and returning None.")
+        # print(f"Smoke effect received invalid image shape: {image_np.shape}. Stopping and returning None.")
         return None
     # Create a more diffuse, uniform smoke effect
     # Use higher scale for Perlin noise and higher sigma for Gaussian filter
@@ -791,13 +780,13 @@ def add_smoke_effect(image, intensity=0.7):
         # print(f"Smoke effect produced empty image with shape {out_shape} and dtype {corrupted_tensor.dtype}. Stopping and returning None.")
         return None
     if torch.isnan(corrupted_tensor).any():
-        print(f"Smoke effect produced image with NaNs. Shape: {out_shape}, dtype: {corrupted_tensor.dtype}. Stopping and returning None.")
+        # print(f"Smoke effect produced image with NaNs. Shape: {out_shape}, dtype: {corrupted_tensor.dtype}. Stopping and returning None.")
         return None
     min_val = corrupted_tensor.min().item() if corrupted_tensor.numel() > 0 else None
     max_val = corrupted_tensor.max().item() if corrupted_tensor.numel() > 0 else None
     # print(f"Smoke effect output shape: {out_shape}, dtype: {corrupted_tensor.dtype}, min: {min_val}, max: {max_val}")
     if min_val == 0 and max_val == 0:
-        print(f"Smoke effect produced all-zero image. Shape: {out_shape}, dtype: {corrupted_tensor.dtype}. Stopping and returning None.")
+        # print(f"Smoke effect produced all-zero image. Shape: {out_shape}, dtype: {corrupted_tensor.dtype}. Stopping and returning None.")
         return None
     # Now do plotting after all error checks
     matplotlib.rcParams['font.family'] = 'DejaVu Sans'
@@ -817,7 +806,7 @@ def add_smoke_effect(image, intensity=0.7):
             inp_np = inp_np.transpose(1,2,0)
         if out_np.ndim == 3 and out_np.shape[0] in [1,3]:
             out_np = out_np.transpose(1,2,0)
-        debug_dir = 'debug_images/s_s_ext_1'
+        debug_dir = 'debug_images24_10/s_s_1'
         os.makedirs(debug_dir, exist_ok=True)
         unique_id = str(uuid.uuid4())
         plt.figure(figsize=(10,5))

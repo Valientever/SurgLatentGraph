@@ -31,12 +31,12 @@ def parse_args():
                        default='metrics/consolidated_metrics.csv',
                        help='Path to consolidated_metrics.csv')
     parser.add_argument('-o', '--output', 
-                       default='metrics/statistical_analysis_results.txt',
+                       default='metrics/statistical_analysis_results_1.txt',
                        help='Output file for results')
     parser.add_argument('-a', '--alpha', type=float, default=0.05,
                        help='Significance level (default: 0.05)')
     parser.add_argument('--csv-output', 
-                       default='metrics/statistical_results.csv',
+                       default='metrics/statistical_results_1.csv',
                        help='CSV output file for results')
     return parser.parse_args()
 

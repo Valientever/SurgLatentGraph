@@ -16,8 +16,8 @@ print(f"Using test corruption type: {test_corruption}")
 
 # Modify dataset related settings
 
-# data_root='data/mmdet_datasets/endoscapes'
-data_root = '/workspace/data/Cholec80_CVS_test/'
+data_root='data/mmdet_datasets/endoscapes'
+# data_root = '/workspace/data/Cholec80_CVS_test/'
 # data_root = '/workspace/data/Cholec80_CVS/'
 metainfo = {
     'classes': ('cystic_plate', 'calot_triangle', 'cystic_artery', 'cystic_duct',
@@ -130,7 +130,10 @@ test_pipeline = [
 ]
 
 train_dataloader = dict(
-    batch_size=8,
+    batch_size=2, #2 #20
+    num_workers=2, #new
+    persistent_workers=True, #new
+    # prefetch_factor=2, #new
     dataset=dict(
         type='CocoDatasetWithDS',
         data_root=data_root,
@@ -154,7 +157,8 @@ train_eval_dataloader['dataset'].update(dict(
 )
 
 val_dataloader = dict(
-    batch_size=8,
+    batch_size=8, #8 #12
+    num_workers=1, #new
     dataset=dict(
         type='CocoDatasetWithDS',
         data_root=data_root,
@@ -164,7 +168,8 @@ val_dataloader = dict(
         pipeline=val_pipeline))
 
 test_dataloader = dict(
-    batch_size=8,
+    batch_size=8, #8 #12
+    num_workers=1, #new
     dataset=dict(
         type='CocoDatasetWithDS',
         data_root=data_root,

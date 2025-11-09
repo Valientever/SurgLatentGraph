@@ -68,7 +68,7 @@ def parse_args():
                        default='metrics/statistical_results.csv',  #####change this according to the metrics file
                        help='Path to statistical_results.csv file')
     parser.add_argument('-o', '--output-dir', 
-                       default='metrics/heatmaps_8',
+                       default='metrics/heatmaps',
                        help='Output directory for heatmap images')
     parser.add_argument('-a', '--alpha', type=float, default=0.05,
                        help='Significance level (default: 0.05)')

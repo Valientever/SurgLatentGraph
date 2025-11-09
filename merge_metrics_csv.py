@@ -89,7 +89,8 @@ def main():
     """Main function to run the CSV merging process"""
     
     # Check if metrics folder exists
-    metrics_folder = "metrics"
+    # metrics_folder = "metrics"
+    metrics_folder = "metrics_endo_1 copy"
     if not os.path.exists(metrics_folder):
         print(f"Error: {metrics_folder} folder not found")
         return
