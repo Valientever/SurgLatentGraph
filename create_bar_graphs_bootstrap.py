@@ -221,7 +221,7 @@ def create_grouped_bar_chart_with_error_bars(df, output_path='grouped_bar_chart.
             ax.text(bar.get_x() + bar.get_width()/2, value_y,
                    f'{diff:.3f}',
                    ha='center', va=value_va,
-                   fontsize=8, fontweight='bold',
+                   fontsize=11, fontweight='bold',
                    color='black')
             
             # Add significance marker above/below the value
@@ -236,23 +236,25 @@ def create_grouped_bar_chart_with_error_bars(df, output_path='grouped_bar_chart.
                 ax.text(bar.get_x() + bar.get_width()/2, sig_y,
                        sig_marker,
                        ha='center', va=sig_va,
-                       fontsize=10, fontweight='bold',
+                       fontsize=14, fontweight='bold',
                        color='red')
     
     # Customize plot
-    ax.set_xlabel('Metric Type', fontsize=14, fontweight='bold', labelpad=10)
+    ax.set_xlabel('Metric Type', fontsize=16, fontweight='bold', labelpad=10)
     ax.set_ylabel('Median Difference in AP (Corruption-Trained − Clean-Trained)', 
-                  fontsize=14, fontweight='bold')
+                  fontsize=16, fontweight='bold')
     ax.set_title('Performance Improvement with Corruption-Specific Training\n' +
-                 '(Testing on Corrupted Data: Corruption-Trained vs. Clean-Trained Models)',
-                 fontsize=16, fontweight='bold', pad=70)
+                #  '(Testing on Corrupted Data: Corruption-Trained vs. Clean-Trained Models)',
+                #  '(Internal_validation)',
+                 '(External_validation)',
+                 fontsize=18, fontweight='bold', pad=110)
     ax.set_xticks(x)
-    ax.set_xticklabels(metric_labels, fontsize=11, ha='center')
+    ax.set_xticklabels(metric_labels, fontsize=13, ha='center')
     ax.axhline(y=0, color='black', linestyle='-', linewidth=1.5, alpha=0.3)
     
     # Move legend to top in a single row
-    ax.legend(loc='upper center', bbox_to_anchor=(0.5, 1.18), 
-             fontsize=11, ncol=6, framealpha=0.95, borderaxespad=0,
+    ax.legend(loc='upper center', bbox_to_anchor=(0.5, 1.26), 
+             fontsize=13, ncol=6, framealpha=0.95, borderaxespad=0,
              columnspacing=1.2, handlelength=1.5)
     
     # Set y-axis range for better visibility of small differences
@@ -263,9 +265,9 @@ def create_grouped_bar_chart_with_error_bars(df, output_path='grouped_bar_chart.
     fig.text(0.5, 0.01, 
              '* p<0.05, ** p<0.01, *** p<0.001 (Wilcoxon signed-rank test, paired differences)\n' +
              'Error bars represent 95% confidence intervals (10,000 bootstrap iterations)',
-             ha='center', fontsize=9, style='italic')
+             ha='center', fontsize=11, style='italic')
     
-    plt.tight_layout(rect=[0, 0.04, 1, 0.92])
+    plt.tight_layout(rect=[0, 0.04, 1, 0.88])
     plt.savefig(output_path, dpi=300, bbox_inches='tight')
     print(f"✅ Saved grouped bar chart: {output_path}")
     plt.close()
@@ -348,7 +350,7 @@ def create_per_metric_comparison(df, output_path='per_metric_comparison.png'):
             ax.text(bar.get_x() + bar.get_width()/2, value_y,
                    f'{diff:.4f}',
                    ha='center', va=value_va,
-                   fontsize=9, fontweight='bold',
+                   fontsize=11, fontweight='bold',
                    color='black')
             
             # Add significance marker
@@ -357,23 +359,23 @@ def create_per_metric_comparison(df, output_path='per_metric_comparison.png'):
                 ax.text(bar.get_x() + bar.get_width()/2, sig_y,
                        sig_marker,
                        ha='center', va=value_va,
-                       fontsize=12, fontweight='bold',
+                       fontsize=14, fontweight='bold',
                        color='red')
         
-        ax.set_xlabel('Corruption Type', fontsize=11, fontweight='bold')
-        ax.set_ylabel('Median Difference (AP)', fontsize=11, fontweight='bold')
-        ax.set_title(title, fontsize=12, fontweight='bold', pad=10)
+        ax.set_xlabel('Corruption Type', fontsize=13, fontweight='bold')
+        ax.set_ylabel('Median Difference (AP)', fontsize=13, fontweight='bold')
+        ax.set_title(title, fontsize=14, fontweight='bold', pad=10)
         ax.set_xticks(x)
-        ax.set_xticklabels(corruption_labels, rotation=45, ha='right', fontsize=10)
+        ax.set_xticklabels(corruption_labels, rotation=45, ha='right', fontsize=12)
         ax.axhline(y=0, color='black', linestyle='-', linewidth=1.0, alpha=0.5)
         ax.grid(axis='y', alpha=0.3, linestyle='--')
     
     fig.suptitle('Performance Improvement per Metric Across Corruption Types\n' +
                  '(Corruption-Trained vs. Clean-Trained Models)',
-                fontsize=16, fontweight='bold', y=0.995)
+                fontsize=18, fontweight='bold', y=0.995)
     fig.text(0.5, 0.01, 
              '* p<0.05, ** p<0.01, *** p<0.001 | Error bars: 95% CI (10,000 bootstrap iterations)',
-            ha='center', fontsize=9, style='italic')
+            ha='center', fontsize=11, style='italic')
     
     plt.tight_layout(rect=[0, 0.03, 1, 0.99])
     plt.savefig(output_path, dpi=300, bbox_inches='tight')
@@ -431,28 +433,28 @@ def create_heatmap_with_values(df, output_path='heatmap_differences.png'):
     metric_labels = ['Mean AP', 'mAP_C1\n(Two structures)', 'mAP_C2\n(Hepatocystic-triangle\ndissection)', 'mAP_C3\n(Cystic plate)']
     ax.set_xticks(np.arange(len(metrics)))
     ax.set_yticks(np.arange(len(available_corruptions)))
-    ax.set_xticklabels(metric_labels, fontsize=11, fontweight='bold')
+    ax.set_xticklabels(metric_labels, fontsize=13, fontweight='bold')
     ax.set_yticklabels([c.replace('_', ' ').title() for c in available_corruptions], 
-                       fontsize=11, fontweight='bold')
+                       fontsize=13, fontweight='bold')
     
     # Add annotations
     for i in range(len(available_corruptions)):
         for j in range(len(metrics)):
             text = ax.text(j, i, annot_matrix[i][j],
                           ha="center", va="center", color="black",
-                          fontsize=10, fontweight='bold')
+                          fontsize=12, fontweight='bold')
     
     # Add colorbar
     cbar = plt.colorbar(im, ax=ax)
     cbar.set_label('Performance Difference (AP)', rotation=270, labelpad=25, 
-                   fontsize=12, fontweight='bold')
+                   fontsize=14, fontweight='bold')
     
     ax.set_title('Performance Change with Corruption Training\n' +
                  '(Green = Improvement, Red = Degradation)',
-                fontsize=14, fontweight='bold', pad=20)
+                fontsize=16, fontweight='bold', pad=20)
     
     fig.text(0.5, 0.02, '* p<0.05, ** p<0.01, *** p<0.001',
-            ha='center', fontsize=10, style='italic')
+            ha='center', fontsize=12, style='italic')
     
     plt.tight_layout(rect=[0, 0.04, 1, 1])
     plt.savefig(output_path, dpi=300, bbox_inches='tight')

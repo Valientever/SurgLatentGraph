@@ -160,6 +160,7 @@ def run_tests(df, corruptions, metrics, alpha, logf, bootstrap_iterations=10000,
             corr_vals  = paired_data[corr].values
 
             # Calculate statistics
+            med_clean = np.median(clean_vals)
             med_corr = np.median(corr_vals)
             
             # Calculate difference as median of paired differences (correct approach)
@@ -185,7 +186,8 @@ def run_tests(df, corruptions, metrics, alpha, logf, bootstrap_iterations=10000,
             rows.append({
                 'metric':          m,
                 'pairs':           len(clean_vals),
-                'median':          med_corr,
+                'median_clean':    med_clean,
+                'median_trained':  med_corr,
                 'train_condition': corr,
                 'test_condition':  corr,
                 'difference':      diff,
@@ -201,7 +203,7 @@ def run_tests(df, corruptions, metrics, alpha, logf, bootstrap_iterations=10000,
             continue
 
         table = pd.DataFrame(rows, columns=[
-            'metric','pairs','median','train_condition','test_condition',
+            'metric','pairs','median_clean','median_trained','train_condition','test_condition',
             'difference','ci_lower','ci_upper','wilcoxon_stat','p-value','significance'
         ])
         
